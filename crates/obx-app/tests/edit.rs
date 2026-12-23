@@ -365,3 +365,98 @@ fn needs_a_library_that_the_user_chose() {
     assert_eq!(editor.client.call(json!({"cmd": "library"}))["path"], Value::Null);
     assert_eq!(fs::read(&editor.path).unwrap(), fs::read(fixture("edit.mdb")).unwrap());
 }
+
+#[test]
+fn names_changes_to_records_that_are_different_after_loading_again() {
+    let Some(editor) = Editor::new("data.mdb") else { return };
+    let name = |text: &str| json!(text);
+    let mut copy = editor.change("insert", "Person", json!(null), &[]);
+    copy["from"] = json!("3");
+    let pending = [
+        editor.change("update", "Person", json!("1"), &[("name", name("A"))]),
+        editor.change("update", "Person", json!("2"), &[("name", name("B"))]),
+        editor.change("delete", "Person", json!("4"), &[]),
+        copy,
+        editor.change("insert", "Team", json!(null), &[]),
+    ];
+    // Another window changes the records 2 and 3 and deletes 4.
+    let opened = editor.client.call(json!({"cmd": "open", "path": editor.path}));
+    let mut request = editor.request(
+        &[
+            editor.change("update", "Person", json!("2"), &[("age", json!("99"))]),
+            editor.change("update", "Person", json!("3"), &[("age", json!("99"))]),
+            editor.change("delete", "Person", json!("4"), &[]),
+        ],
+        json!({}),
+    );
+    request["session"] = opened["session"].clone();
+    editor.client.call(request);
+    let request = json!({"cmd": "refresh", "session": editor.session(), "changes": pending});
+    let answer = editor.client.call(request);
+    assert_eq!(answer["outdated"], json!(["update\"2\"", "delete\"4\"", "insertnull"]));
+    let request = json!({"cmd": "refresh", "session": answer["session"], "changes": pending[..2]});
+    assert_eq!(editor.client.call(request)["outdated"], json!([]));
+}
+
+#[test]
+fn backs_up_what_a_copy_replaces() {
+    let Some(editor) = Editor::new("data.mdb") else { return };
+    let change = editor.change("delete", "Team", json!("1"), &[]);
+    for content in [fs::read(fixture("shop.mdb")).unwrap(), b"no database".to_vec()] {
+        let target = editor.path.with_file_name("other.mdb");
+        fs::write(&target, &content).unwrap();
+        let more = json!({"target": {"copy": target}});
+        let answer = editor.client.call(editor.request(std::slice::from_ref(&change), more));
+        let backup = answer["backup"]["path"].as_str().unwrap();
+        assert_eq!(fs::read(backup).unwrap(), content);
+        assert_ne!(fs::read(&target).unwrap(), content);
+    }
+}
+
+#[test]
+fn restores_over_a_damaged_file() {
+    let Some(mut editor) = Editor::new("data.mdb") else { return };
+    let before = fs::read(&editor.path).unwrap();
+    editor.apply(&[editor.change("delete", "Team", json!("1"), &[])]);
+    let id = editor.backups()[0]["id"].clone();
+    for damaged in [&b""[..], b"not a database any more"] {
+        fs::write(&editor.path, damaged).unwrap();
+        editor.client.call(json!({"cmd": "restore_backup", "id": id}));
+        assert_eq!(fs::read(&editor.path).unwrap(), before);
+        let kept = editor.backups()[0]["path"].as_str().unwrap().to_owned();
+        assert_eq!(fs::read(kept).unwrap(), damaged);
+    }
+}
+
+#[test]
+fn never_changes_a_backup() {
+    let Some(mut editor) = Editor::new("data.mdb") else { return };
+    editor.apply(&[editor.change("delete", "Team", json!("1"), &[])]);
+    let backup = PathBuf::from(editor.backups()[0]["path"].as_str().unwrap());
+    let before = fs::read(&backup).unwrap();
+    let opened = editor.client.call(json!({"cmd": "open", "path": backup}));
+    let change = editor.change("delete", "Team", json!("2"), &[]);
+    let mut request = editor.request(std::slice::from_ref(&change), json!({}));
+    request["session"] = opened["session"].clone();
+    let refused = "This is a backup. Save the changes as a copy.";
+    assert_eq!(editor.client.fail(request.clone())["message"], refused);
+    request["target"] = json!({"copy": backup.with_file_name("new.mdb")});
+    assert_eq!(editor.client.fail(request.clone())["message"], refused);
+    request["target"] = json!({"copy": editor.path.with_file_name("new.mdb")});
+    editor.client.call(request);
+    assert_eq!(fs::read(&backup).unwrap(), before);
+}
+
+#[test]
+fn recognizes_another_file_with_the_same_number() {
+    let Some(editor) = Editor::new("people.mdb") else { return };
+    // The same size and transaction number, but another root of the data.
+    let mut other = fs::read(&editor.path).unwrap();
+    let at = other.windows(8).position(|w| w == [0xDE, 0xC0, 0xEF, 0xBE, 1, 0, 0, 0]).unwrap();
+    other[at + 100] ^= 1;
+    fs::write(&editor.path, &other).unwrap();
+    let change = editor.change("delete", "Team", json!("1"), &[]);
+    let error = editor.client.fail(editor.request(&[change], json!({})));
+    assert_eq!(error["message"], "The file changed since it was opened. Reload it first.");
+    assert_eq!(fs::read(&editor.path).unwrap(), other);
+}

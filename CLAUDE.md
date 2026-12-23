@@ -57,6 +57,8 @@ A new request needs: a variant in `Request`, its arm in `App::call`, a test in `
 - **The ID property** is not always called `id`. Use `Property::is_id` or `rowid`.
 - **The library does not check records.** It stores damaged bytes and wrong IDs without an error. Read every record back with `obx-reader` before it is written.
 - **`lock.mdb`:** closing it in our process releases the locks that the library holds on it. Look for other users of a file only before the library opens it.
+- **Loading a file again** with pending changes hides conflicts, because the new state becomes the one to compare with. `refresh` therefore gets the changes and names those to records that differ.
+- **Requests run in parallel,** so answers can arrive in another order. Keep an ID and its values in one state, or a button may act on another record than the one shown.
 - **Positions of entities and columns** can differ after a file is loaded again. Pending changes therefore use names, see `src/edits.ts`.
 - **Record keys** have two forms, for IDs below and from 2^32 on. `fixtures/` covers both.
 - **The grid** draws only visible rows and scrolls them itself. An element as high as all rows makes WebKit use over 1 GB of memory.

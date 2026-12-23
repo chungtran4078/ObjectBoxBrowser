@@ -83,8 +83,11 @@ enum Request {
     Open {
         path: PathBuf,
     },
+    /// Answers which of the pending changes were made to records that are different now.
     Refresh {
         session: u32,
+        #[serde(default)]
+        changes: Vec<Change>,
     },
     Close {
         session: u32,
@@ -440,9 +443,12 @@ impl App {
                 })
             }
             Request::Open { path } => answer(self.open(&path)?),
-            Request::Refresh { session } => {
-                let path = self.session(session)?.source.clone();
-                let opened = self.open(&path)?;
+            Request::Refresh { session, changes } => {
+                let old = self.session(session)?;
+                let mut opened = self.open(&old.source)?;
+                let new = opened["session"].as_u64().and_then(|id| self.session(id as u32).ok());
+                let new = new.ok_or_else(|| Error::new("This file is closed."))?;
+                opened["outdated"] = json!(edit::outdated(&old, &new, &changes));
                 lock(&self.sessions).1.remove(&session);
                 answer(opened)
             }

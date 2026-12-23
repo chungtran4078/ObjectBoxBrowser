@@ -1,6 +1,22 @@
 import { expect, test } from "vitest";
 import type { Column, Kind, Opened } from "../api";
-import { type Edits, find, fromInput, insert, remove, setValue, tally, toCell, toInput, toRequest } from "../edits";
+import {
+  type Edits,
+  find,
+  fromInput,
+  hasMixedLines,
+  insert,
+  keepLineEndings,
+  markOutdated,
+  remove,
+  setValue,
+  tally,
+  toCell,
+  toInput,
+  toRequest,
+} from "../edits";
+
+declare const process: { env: Record<string, string | undefined> };
 
 const column = (kind: Kind, name = "x"): Column => ({ name, kind, id: false, editable: true });
 const one = { entity: "Person", id: "7" };
@@ -68,5 +84,40 @@ test("dates are checked", () => {
   expect(fromInput(day, "2025-06-15 15:06", true)).toBe("1749999960000");
   for (const text of ["2025-02-31", "2025-13-01", "2025-06-15 25:00", "2025-06-15 10:60", "tomorrow", ""]) {
     expect(fromInput(day, text, true), text).toBeNull();
+  }
+});
+
+test("changes to records that are different now are marked", () => {
+  let edits = setValue([], one, "name", "B", "A");
+  edits = setValue(edits, { ...one, id: "8" }, "name", "B", "A");
+  const sent = insert(edits, "Person", null).edits;
+  const later = remove(sent, "Person", ["9"]);
+  const marked = markOutdated(later, sent, [sent[0].key]);
+  expect(marked.map((c) => !!c.outdated)).toEqual([true, false, false, true]);
+});
+
+test("line endings are kept", () => {
+  expect(keepLineEndings("a\nb!\n", "a\r\nb\r\n")).toBe("a\r\nb!\r\n");
+  expect(keepLineEndings("a\nb", "a\nb\n")).toBe("a\nb");
+  expect(keepLineEndings("a\nb", null)).toBe("a\nb");
+  expect(["a\r\nb", "a\nb", "a\r\nb\nc", "a\rb", null].map(hasMixedLines)).toEqual([false, false, true, true, false]);
+});
+
+test("times around a change of the clock", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "Europe/Berlin";
+  try {
+    const day = column("date");
+    // Skipped in spring.
+    expect(fromInput(day, "2025-03-30 02:30:00", false)).toBeNull();
+    expect(fromInput(day, "2025-03-30 03:30:00", false)).toBe("1743298200000");
+    // Twice in autumn: the seconds change, not the hour.
+    for (const ms of [1761438600000, 1761442200000]) {
+      expect(toInput(day, { num: String(ms) }, false)).toBe("2025-10-26 02:30:00");
+      expect(fromInput(day, "2025-10-26 02:30:05", false, String(ms))).toBe(String(ms + 5000));
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
   }
 });

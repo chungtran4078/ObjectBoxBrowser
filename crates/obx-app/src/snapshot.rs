@@ -2,6 +2,7 @@
 use crate::{Error, Result};
 use obx_sql::obx_reader::lmdb::Env;
 use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 const LOCK: &str = "in-use.lock";
@@ -59,6 +60,20 @@ impl Snapshots {
 /// The number of the last transaction in a file.
 pub(crate) fn last_change(source: &Path) -> Result<u64> {
     Ok(Env::open(source)?.txn_id())
+}
+
+/// Whether two files hold the same state of the same database. The number of the transaction alone
+/// would not tell two databases apart. The first pages also name the roots of all data.
+pub(crate) fn same_state(a: &Path, b: &Path) -> Result<bool> {
+    let start = |path: &Path| -> Result<(u64, Vec<u8>)> {
+        let file = File::open(path)?;
+        let size = file.metadata()?.len();
+        let mut start = Vec::new();
+        // LMDB has two of these pages, of at most 64 KB.
+        file.take(128 << 10).read_to_end(&mut start)?;
+        Ok((size, start))
+    };
+    Ok(start(a)? == start(b)?)
 }
 
 fn copy_error(error: std::io::Error, source: &Path) -> Error {

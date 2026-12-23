@@ -3,6 +3,7 @@ import { About } from "./About";
 import { call, type FileEntry, type Folder, type Opened, type QueryEntry } from "./api";
 import { BackupsDialog } from "./Backups";
 import type { Layout } from "./DataView";
+import { toRequest } from "./edits";
 import { DEFAULTS, type ExportChoices, ExportDialog, type ExportSource } from "./ExportDialog";
 import { Flag } from "./Flag";
 import { displayName } from "./format";
@@ -74,7 +75,7 @@ export function App() {
 
   /** Runs something that closes the file, after asking if changes would be lost. */
   const guarded = (run: () => void) => {
-    if (workspace.current?.pending()) setDialog({ discard: run });
+    if (workspace.current?.pending().length) setDialog({ discard: run });
     else run();
   };
   const open = useLatest((path: string) => guarded(() => void openNow.current(path)));
@@ -107,13 +108,17 @@ export function App() {
     if (!file || opening) return;
     setOpening(file.path);
     try {
-      const next = await call<Opened>({ cmd: "refresh", session: file.session });
+      const sent = workspace.current?.pending() ?? [];
+      const changes = toRequest(sent, file);
+      const next = await call<Opened & { outdated: string[] }>({ cmd: "refresh", session: file.session, changes });
       if (shown.current?.session !== file.session) {
         // The user left the file in the meantime.
         return void call({ cmd: "close", session: next.session }).catch(() => {});
       }
       setFile(next);
-      toast(next.version === file.version ? t.nothingChanged : t.reloaded);
+      workspace.current?.compared(sent, next.outdated);
+      if (next.outdated.length) report({ message: t.outdatedChanges(next.outdated.length) });
+      else toast(next.version === file.version ? t.nothingChanged : t.reloaded);
     } catch (error) {
       report(error);
     } finally {
@@ -254,7 +259,7 @@ export function App() {
 
   const last = useRef({ id: "", at: 0 });
   const askToQuit = useLatest(() => {
-    const leave = !workspace.current?.pending();
+    const leave = !workspace.current?.pending().length;
     void quit(leave).catch(report);
     if (!leave) setDialog({ discard: () => void quit(true).catch(report) });
   });
@@ -430,13 +435,15 @@ export function App() {
       )}
       {dialog && typeof dialog === "object" && "discard" in dialog && (
         <Confirm
-          title={t.discardQuestion(workspace.current?.pending() ?? 0)}
+          title={t.discardQuestion(workspace.current?.pending().length ?? 0)}
           text={t.discardHint}
           action={t.discard}
           back={t.keepEditing}
           onClose={() => setDialog(null)}
           onConfirm={() => {
             setDialog(null);
+            // Opening the same file again would keep them.
+            workspace.current?.discard();
             dialog.discard();
           }}
         />

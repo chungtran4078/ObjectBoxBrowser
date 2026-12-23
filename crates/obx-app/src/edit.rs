@@ -1,10 +1,10 @@
 //! Changes records of a database. Nothing else in the app writes to a user's file, except
 //! `Backups::restore`.
 use crate::backup::{Backup, Backups, copy};
-use crate::cell::short;
+use crate::cell::{difference, short};
 use crate::jobs::Job;
 use crate::session::Session;
-use crate::snapshot::last_change;
+use crate::snapshot::{last_change, same_state};
 use crate::{Emit, Error, Result, input};
 use obx_sql::obx_reader::{Database, Entity, PropertyType, Value, decode};
 use obx_writer::{Field, Library, Mode, Transaction, User, encode, fields, user_of};
@@ -180,6 +180,26 @@ pub fn check(session: &Session, changes: &[Change], job: &Job) -> Result<Vec<Jso
     Ok(answers)
 }
 
+/// The keys of changes to records that differ between two states of a file. The user made these
+/// changes while looking at the old state.
+pub fn outdated(old: &Session, new: &Session, changes: &[Change]) -> Vec<String> {
+    let same = |change: &Change, id: &str| -> Option<bool> {
+        let entity = old.entity(change.entity).ok()?;
+        let now = new.database().entities().iter().find(|e| *e == entity)?;
+        let id = crate::id(id).ok()?;
+        let before = old.database().record(entity, id).ok()??;
+        let after = new.database().record(now, id).ok()??;
+        // The app may have saved the same values in another arrangement.
+        Some(before == after || fields(entity, before).ok()?? == fields(now, after).ok()??)
+    };
+    let differs = |change: &&Change| {
+        let id = if change.action == Action::Insert { &change.from } else { &change.id };
+        // What cannot be compared counts as different.
+        id.as_deref().is_some_and(|id| same(change, id) != Some(true))
+    };
+    changes.iter().filter(differs).map(|change| change.key.clone()).collect()
+}
+
 fn limit(changes: &[Change]) -> Result<()> {
     if changes.len() > MAX_CHANGES {
         return Err(Error::new(format!("Apply at most {MAX_CHANGES} changes at once.")));
@@ -260,16 +280,17 @@ fn describe(
         let changed: HashSet<_> = set.iter().map(|(column, _)| *column).collect();
         let mut empty = 0;
         for (column, property) in entity.properties.iter().enumerate() {
-            let after = cell(column, &record)?;
+            let mut after = cell(column, &record)?;
             let insert = change.action == Action::Insert;
             if insert && !property.is_id() && after.is_null() {
                 empty += 1;
             }
             if changed.contains(&column) || (insert && !property.is_id() && !after.is_null()) {
-                let before = match base {
-                    Some(base) if !insert => cell(column, base)?,
-                    _ => Json::Null,
-                };
+                let mut before = Json::Null;
+                if let (Some(base), false) = (base, insert) {
+                    let old = decode(property, base)?;
+                    (before, after) = difference(kinds[column], &old, &decode(property, &record)?);
+                }
                 cells.push(json!({ "column": column, "before": before, "after": after }));
             }
             if property.kind == PropertyType::Relation
@@ -368,6 +389,13 @@ impl Context<'_> {
                 .map_err(|problem| Error { change: Some(change.key.clone()), ..problem.error })
         });
         let prepared = prepared.collect::<Result<Vec<_>>>()?;
+        let written = match target {
+            Target::This => &self.session.source,
+            Target::Copy(path) => path,
+        };
+        if self.backups.contain(written) {
+            return Err(Error::new("This is a backup. Save the changes as a copy."));
+        }
         match target {
             // The library opens nothing but `data.mdb`.
             Target::This if self.session.source.file_name().is_some_and(|n| n == "data.mdb") => {
@@ -438,10 +466,12 @@ impl Context<'_> {
         }
         let mut backup = None;
         if replace {
-            if last_change(path)? != self.session.version {
+            if !same_state(path, self.session.copy_path())? {
                 return Err(Error::new("The file changed since it was opened. Reload it first."));
             }
             backup = Some(self.backups.create(path, Some(prepared.len()))?);
+        } else if path.exists() {
+            backup = Some(self.backups.create_of_any(path, Some(prepared.len()))?);
         }
         fs::rename(&copied, path)?;
         self.backups.prune(path);
@@ -463,17 +493,16 @@ impl Context<'_> {
         let store = self.library.open(folder, limit).map_err(explain)?;
         let mut transaction = store.write().map_err(explain)?;
         let before = last_change(&path)?;
-        if before != self.session.version {
-            let now = Database::open(&path)?;
-            for change in prepared {
-                if !now.entities().contains(change.entity) {
-                    return Err(Error::new(format!(
-                        "The structure of {} changed since the file was opened. Reload it first.",
-                        change.entity.name
-                    )));
-                }
+        let now = Database::open(&path)?;
+        for change in prepared {
+            if !now.entities().contains(change.entity) {
+                return Err(Error::new(format!(
+                    "The structure of {} changed since the file was opened. Reload it first.",
+                    change.entity.name
+                )));
             }
         }
+        drop(now);
         let mut conflicts = Vec::new();
         for one in prepared.iter().filter(|one| one.change.action != Action::Insert) {
             self.job.check()?;

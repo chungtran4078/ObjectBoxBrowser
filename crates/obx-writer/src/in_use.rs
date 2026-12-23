@@ -1,5 +1,6 @@
 //! Finds out whether another program has a database open.
 use std::fs::File;
+use std::io::ErrorKind;
 use std::path::Path;
 
 /// Another program that uses a database.
@@ -10,9 +11,18 @@ pub struct User {
     pub name: Option<String>,
 }
 
-fn open(database: &Path) -> Option<File> {
+/// For the cases in which there is no way to tell. Better to say that a file is in use than to
+/// write to it by mistake.
+const UNKNOWN: User = User { pid: None, name: None };
+
+/// None if nobody ever used the database here.
+fn open(database: &Path) -> std::io::Result<Option<File>> {
     let lock = database.with_file_name("lock.mdb");
-    File::options().read(true).write(true).open(lock).ok()
+    match File::options().read(true).write(true).open(lock) {
+        Ok(file) => Ok(Some(file)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Every program that has a database open holds a lock on the `lock.mdb` next to it.
@@ -22,14 +32,20 @@ fn open(database: &Path) -> Option<File> {
 #[cfg(unix)]
 pub fn user_of(database: &Path) -> Option<User> {
     use std::os::fd::AsRawFd;
-    let file = open(database)?;
+    let file = match open(database) {
+        Ok(file) => file?,
+        Err(_) => return Some(UNKNOWN),
+    };
     // SAFETY: a plain structure for which zero is a valid value.
     let mut lock: libc::flock = unsafe { std::mem::zeroed() };
     lock.l_type = libc::F_WRLCK as _;
     lock.l_whence = libc::SEEK_SET as _;
     // SAFETY: only asks whether this lock would be possible.
     let answer = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut lock) };
-    if answer != 0 || lock.l_type == libc::F_UNLCK as libc::c_short {
+    if answer != 0 {
+        return Some(UNKNOWN);
+    }
+    if lock.l_type == libc::F_UNLCK as libc::c_short {
         return None;
     }
     let pid = u32::try_from(lock.l_pid).ok().filter(|pid| *pid > 0);
@@ -50,6 +66,8 @@ fn program(pid: u32) -> Option<String> {
 /// Windows has no way to ask, so this tries to take the lock for a moment.
 #[cfg(windows)]
 pub fn user_of(database: &Path) -> Option<User> {
-    let file = open(database)?;
-    file.try_lock().is_err().then_some(User { pid: None, name: None })
+    match open(database) {
+        Ok(file) => file?.try_lock().is_err().then_some(UNKNOWN),
+        Err(_) => Some(UNKNOWN),
+    }
 }

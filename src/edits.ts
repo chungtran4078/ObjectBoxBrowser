@@ -13,6 +13,8 @@ export interface Change {
   from?: string;
   /** New values by column, in the form that crates/obx-app/src/input.rs reads. */
   set: Record<string, string | null>;
+  /** The record is different in the file by now than when the user made this change. */
+  outdated?: boolean;
 }
 
 export type Edits = Change[];
@@ -68,11 +70,21 @@ export const tally = (edits: Edits) => ({
   deleted: edits.filter((c) => c.action === "delete").length,
 });
 
+/**
+ * After the file was loaded again: marks changes to records that are different now. `sent` are the
+ * changes that were compared. One that was made in the meantime cannot be known, so it is marked.
+ */
+export const markOutdated = (edits: Edits, sent: Edits, keys: string[]): Edits =>
+  edits.map((c) => {
+    const isBased = c.action !== "insert" || !!c.from;
+    return isBased && (keys.includes(c.key) || !sent.includes(c)) ? { ...c, outdated: true } : c;
+  });
+
 /** For entities and columns that are gone. The Rust side then says so. */
 const NOWHERE = 0xffffffff;
 
 export function toRequest(edits: Edits, file: Opened) {
-  return edits.map(({ set, entity: name, ...change }) => {
+  return edits.map(({ set, entity: name, outdated: _, ...change }) => {
     const entity = file.entities.findIndex((e) => e.name === name);
     const at = (column: string) => file.entities[entity]?.columns.findIndex((c) => c.name === column) ?? -1;
     const position = (index: number) => (index < 0 ? NOWHERE : index);
@@ -118,8 +130,14 @@ export function toInput(column: Column, cell: Cell, utc: boolean): string | null
 
 const DATE = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d)(?::(\d\d)(?:[.,](\d{1,9}))?)?)?$/;
 
-/** What the user typed in the form that is stored. Null if it is not a date. */
-export function fromInput(column: Column, text: string, utc: boolean): string | null {
+/** Clocks are changed by half an hour or an hour. */
+const SHIFTS = [0, -1_800_000, 1_800_000, -3_600_000, 3_600_000];
+
+/**
+ * What the user typed in the form that is stored. Null if it is not a date. `near` is the old
+ * value: when the clock is set back, the same time exists twice, and the closer one is meant.
+ */
+export function fromInput(column: Column, text: string, utc: boolean, near?: string | null): string | null {
   if (column.kind !== "date" && column.kind !== "datenano") return text;
   const typed = text.trim();
   if (/^-?\d+$/.test(typed)) return typed;
@@ -134,11 +152,25 @@ export function fromInput(column: Column, text: string, utc: boolean): string | 
     date.setFullYear(year, month - 1, day);
     date.setHours(hour, minute, second);
   }
-  // Rejects the 31st of February, which JavaScript turns into a day in March.
-  const same = dateParts(date.getTime(), utc);
-  if (same?.[0] !== `${parts[1]}-${parts[2]}-${parts[3]}` || hour > 23 || minute > 59 || second > 59) return null;
+  // JavaScript turns the 31st of February into a day in March, and moves times that the clock skips.
+  const two = (n: number) => String(n).padStart(2, "0");
+  const wanted = `${parts[1]}-${parts[2]}-${parts[3]} ${two(hour)}:${two(minute)}:${two(second)}`;
+  const fits = (ms: number) => dateParts(ms, utc)?.join(" ") === wanted;
+  const times = SHIFTS.map((shift) => date.getTime() + shift).filter(fits);
+  if (!times.length) return null;
+  const old = near ? Number(column.kind === "date" ? near : BigInt(near) / 1_000_000n) : times[0];
+  const time = times.reduce((best, other) => (Math.abs(other - old) < Math.abs(best - old) ? other : best));
   const fraction = (parts[7] ?? "").padEnd(9, "0");
   return column.kind === "date"
-    ? String(date.getTime() + Number(fraction.slice(0, 3)))
-    : String(BigInt(date.getTime()) * 1_000_000n + BigInt(fraction));
+    ? String(time + Number(fraction.slice(0, 3)))
+    : String(BigInt(time) * 1_000_000n + BigInt(fraction));
 }
+
+/** Text fields only know one kind of line ending. This puts back what the old text used. */
+export function keepLineEndings(text: string, old: string | null): string {
+  const isWindows = !!old?.includes("\r\n") && !/(^|[^\r])\n|\r(?!\n)/.test(old);
+  return isWindows ? text.replace(/\r?\n/g, "\r\n") : text;
+}
+
+/** Whether a text has line endings that a text field would change for good. */
+export const hasMixedLines = (text: string | null) => !!text?.includes("\r") && keepLineEndings(text.replace(/\r\n?/g, "\n"), text) !== text;

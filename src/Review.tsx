@@ -260,6 +260,7 @@ function ChangeItem(props: {
           {describe(warning)}
         </p>
       ))}
+      {change.outdated && <p className="warn">{t.outdated}</p>}
       {problem && (
         <p className="err">
           {problem.column !== null && `${columns[problem.column]?.name ?? ""}: `}

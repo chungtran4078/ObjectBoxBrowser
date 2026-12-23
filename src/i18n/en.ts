@@ -157,6 +157,11 @@ export const en = {
   editNamed: (name: string) => `Edit ${name}`,
   cannotEdit: (name: string) => `${name} cannot be edited.`,
   setNull: "Set to NULL",
+  setEmpty: "Empty text",
+  mixedLines: "This text mixes kinds of line endings. All of them will become the same.",
+  outdated: "This record is different in the file than when you made this change.",
+  outdatedChanges: (n: number) =>
+    `${plural(n, "record")} with changes ${n === 1 ? "is" : "are"} different in the file by now. Check the review before you apply.`,
   done: "Done",
   dateForm: "Such as 2026-01-31 18:30:00",
   newLineHint: "Shift and Enter start a new line.",

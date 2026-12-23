@@ -39,16 +39,37 @@ impl Backups {
         Backups { root }
     }
 
+    /// Whether a file is or would be in the folder of the copies.
+    pub fn contain(&self, path: &Path) -> bool {
+        let folder = path.parent().map(fs::canonicalize);
+        match (fs::canonicalize(&self.root), folder) {
+            (Ok(root), Some(Ok(folder))) => folder.starts_with(root),
+            _ => false,
+        }
+    }
+
     /// Copies a database that nobody writes to at the moment.
     pub fn create(&self, source: &Path, changes: Option<usize>) -> Result<Backup> {
+        let before = last_change(source)?;
+        self.copy(source, changes, Some(before))
+    }
+
+    /// Copies a file that is about to be replaced, even if it is damaged or no database.
+    pub fn create_of_any(&self, source: &Path, changes: Option<usize>) -> Result<Backup> {
+        self.copy(source, changes, last_change(source).ok())
+    }
+
+    /// `version` is the expected transaction number, if the file has one.
+    fn copy(&self, source: &Path, changes: Option<usize>, version: Option<u64>) -> Result<Backup> {
         fs::create_dir_all(&self.root)?;
         make_private(&self.root)?;
         let made_at = store::now();
         let dir = tempfile::Builder::new().prefix(&format!("{made_at}-")).tempdir_in(&self.root)?;
         let path = dir.path().join("data.mdb");
-        let before = last_change(source)?;
         copy(source, &path)?;
-        if last_change(source)? != before || last_change(&path)? != before {
+        if let Some(version) = version
+            && (last_change(source)? != version || last_change(&path)? != version)
+        {
             return Err(Error::new("The file changed while it was backed up. Try again."));
         }
         let info = Info { source: source.display().to_string(), made_at, changes };
@@ -98,7 +119,7 @@ impl Backups {
         let copied = temporary.path().join("data.mdb");
         copy(&backup.path, &copied)?;
         if source.exists() {
-            self.create(&source, None)?;
+            self.create_of_any(&source, None)?;
         }
         fs::rename(&copied, &source)?;
         self.prune(&source);

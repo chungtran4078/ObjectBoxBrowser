@@ -313,5 +313,5 @@ Restoring a backup replaces the whole file and does not use the library. It is t
 | 6.1 | After applying, the grid stays where it was. The first changed record is not selected. |
 | 7 | All backups are in one list in the settings, not in the menu of each file. |
 | 8 | Long text and JSON are edited in a larger field at the cell, not in the record panel. |
-| 8 | Loading the file again keeps the pending changes, so it does not ask. |
-| 8 | Closing the window and "Quit" in the menu ask first. "Quit" in the Dock and logging out do not. |
+| 8 | Loading the file again, also after restoring a backup, keeps the pending changes, so it does not ask. It compares the records, says how many are different now, and marks their changes in the review. |
+| 6.2, 7 | Added: a file that a copy replaces is backed up too, a damaged file can be replaced by its backup, and a backup itself cannot be changed. |

@@ -57,6 +57,8 @@ export function onQuit(run: () => void): () => void {
   const stop = listen("quit", run);
   return () => void stop.then((f) => f());
 }
+/** Lets the system ask first when the user quits in the Dock or logs out of macOS. */
+export const setUnsaved = async (unsaved: boolean) => void (inApp && (await invoke("set_unsaved", { unsaved })));
 /** `now` is false if the user has to decide first. */
 export const quit = async (now: boolean) => void (inApp && (await invoke("quit", { now })));
 

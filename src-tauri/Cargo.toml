@@ -23,6 +23,11 @@ sys-locale = "0.3"
 # Used by the dialog plugin. Later versions need Rust 1.94.
 tauri-plugin-fs = "~2.7.1"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The versions that tao uses.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
+
 [features]
 # Runs a script inside the real window, for smoke tests and measurements. Never in releases.
 automation = []

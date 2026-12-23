@@ -894,8 +894,10 @@ kbd {
   width: 13px;
   height: 13px;
 }
-.rec .acts {
+.right .acts {
   display: flex;
+}
+.rec .acts {
   margin-left: auto;
 }
 .rec .k .icon {

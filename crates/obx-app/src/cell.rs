@@ -47,6 +47,38 @@ pub fn short(kind: Kind, value: &Value) -> Json {
     }
 }
 
+/// Two versions of a value for a comparison. Where the short form would hide what is different,
+/// this shows the text around the first difference.
+pub fn difference(kind: Kind, before: &Value, after: &Value) -> (Json, Json) {
+    const LEAD: usize = 40;
+    let text = |value: &Value| match value {
+        Value::Text(t) => Some(String::from_utf8_lossy(t).into_owned()),
+        Value::Json(t) => Some(t.to_string()),
+        Value::Blob(b) => Some(hex(b)),
+        _ => None,
+    };
+    let (short_before, short_after) = (short(kind, before), short(kind, after));
+    let is_cut = |cell: &Json, value: &Value| match value {
+        Value::Blob(b) => b.len() > 24,
+        _ => cell.get("size").is_some(),
+    };
+    let (Some(old), Some(new)) = (text(before), text(after)) else {
+        return (short_before, short_after);
+    };
+    if !is_cut(&short_before, before) && !is_cut(&short_after, after) {
+        return (short_before, short_after);
+    }
+    let same = old.chars().zip(new.chars()).take_while(|(a, b)| a == b).count();
+    let from = same.saturating_sub(LEAD);
+    let part = |text: &str| {
+        let shown: String = text.chars().skip(from).take(PREVIEW).collect();
+        let start = if from > 0 { "…" } else { "" };
+        let end = if text.chars().nth(from + PREVIEW).is_some() { "…" } else { "" };
+        json!(format!("{start}{shown}{end}"))
+    };
+    (part(&old), part(&new))
+}
+
 /// The whole value. Bytes become hex.
 pub fn full(kind: Kind, value: &Value) -> Json {
     match value {
@@ -110,6 +142,23 @@ mod tests {
         assert_eq!(short(Kind::Unsigned, &Value::Int(-1)), json!({"num": "18446744073709551615"}));
         assert_eq!(short(Kind::Bool, &Value::Int(1)), json!(true));
         assert_eq!(short(Kind::Real, &Value::Real(f64::NAN)), json!({"num": "NaN"}));
+    }
+
+    #[test]
+    fn shows_the_difference() {
+        let show = |a: &str, b: &str| {
+            difference(Kind::Text, &Value::Text(a.as_bytes()), &Value::Text(b.as_bytes()))
+        };
+        assert_eq!(show("a", "b"), (json!("a"), json!("b")));
+        let long = "ệ".repeat(1000);
+        let (old, new) = show(&format!("{long}1{long}"), &format!("{long}2{long}"));
+        let lead = "ệ".repeat(40);
+        assert!(old.as_str().unwrap().starts_with(&format!("…{lead}1")), "{old}");
+        assert!(new.as_str().unwrap().starts_with(&format!("…{lead}2")), "{new}");
+        let (old, new) = show(r#"{"a":1}"#, r#"{"a":2}"#);
+        assert_eq!((old, new), (json!(r#"{"a":1}"#), json!(r#"{"a":2}"#)));
+        let empty = difference(Kind::Text, &Value::Null, &Value::Text(b""));
+        assert_eq!(empty, (json!(null), json!("")));
     }
 
     #[test]

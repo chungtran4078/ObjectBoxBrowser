@@ -612,18 +612,18 @@ export function DataView(props: {
         props.side &&
         createPortal(
           <RecordPanel
-            title={t.newRecordNumber(added.indexOf(freshChange) + 1)}
+            title={() => t.newRecordNumber(added.indexOf(freshChange) + 1)}
             source={`new/${freshChange.key}`}
             load={async () => {
-              if (!freshChange.from) return entity.columns.map(() => null);
+              if (!freshChange.from) return { id: "", values: entity.columns.map(() => null) };
               const request = { cmd: "record", session: file.session, entity: index, id: freshChange.from };
               const values = await call<Cell[]>(request);
-              return values.map((value, i) => (entity.columns[i].id ? null : value));
+              return { id: "", values: values.map((value, i) => (entity.columns[i].id ? null : value)) };
             }}
             columns={entity.columns}
             utc={utc}
             onClose={() => setFresh(null)}
-            change={
+            change={() =>
               // Shown like a field, although it is not one.
               freshChange.id === null
                 ? freshChange
@@ -632,7 +632,7 @@ export function DataView(props: {
                     set: { ...freshChange.set, [entity.columns.find((c) => c.id)?.name ?? ""]: freshChange.id },
                   }
             }
-            onEdit={(column) =>
+            onEdit={(_, column) =>
               column.editable
                 ? (at, cell) => editField.current(at, column, { key: freshChange.key }, stored(column, cell))
                 : undefined
@@ -705,27 +705,25 @@ function GridRecord(props: {
   onEdit?: (id: string, column: Column) => ((at: HTMLElement, cell: Cell) => void) | undefined;
 }) {
   const { file, index, job, row, columns, onEdit } = props;
-  const [id, setId] = useState("");
+  // One value for both, so that the buttons never act on another record than the one shown.
   const load = async () => {
     const session = file.session;
     const [found] = await call<string[]>({ cmd: "grid_ids", session, job, start: row, end: row + 1 });
     const values = await call<Cell[]>({ cmd: "record", session, entity: index, id: found });
-    // Together with the values, so that an edit never mixes two records.
-    setId(found);
-    return values;
+    return { id: found, values };
   };
   return (
     <RecordPanel
-      title={t.recordId(id)}
+      title={t.recordId}
       source={`${job}/${row}`}
       load={load}
       columns={columns}
       utc={props.utc}
       onStep={props.onStep}
       onClose={props.onClose}
-      change={props.changes.get(id)}
-      actions={id && props.actions?.(id)}
-      onEdit={onEdit && ((column) => onEdit(id, column))}
+      change={(id) => props.changes.get(id)}
+      actions={props.actions}
+      onEdit={onEdit}
     />
   );
 }

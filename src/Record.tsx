@@ -170,23 +170,29 @@ function Field(props: {
 }
 
 export function RecordPanel(props: {
-  title: string;
+  title: (id: string) => string;
   /** Changes with the record. */
   source: string;
-  load: () => Promise<Cell[]>;
+  /** The ID is empty for a new record. */
+  load: () => Promise<{ id: string; values: Cell[] }>;
   columns: Column[];
   utc: boolean;
   onStep?: (by: number) => void;
   onClose: () => void;
   /** Buttons for the whole record. */
-  actions?: ReactNode;
-  change?: Change;
+  actions?: (id: string) => ReactNode;
+  change: (id: string) => Change | undefined;
   /** Undefined if the column cannot be edited. */
-  onEdit?: (column: Column) => ((at: HTMLElement, cell: Cell) => void) | undefined;
+  onEdit?: (id: string, column: Column) => ((at: HTMLElement, cell: Cell) => void) | undefined;
 }) {
-  const { change } = props;
   const [find, setFind] = useState("");
-  const { value: stored, error, loading } = useLoaded(props.load, [props.source]);
+  const { source } = props;
+  const { value: loaded, error, loading } = useLoaded(async () => ({ ...(await props.load()), source }), [source]);
+  // The record before stays visible while the next one loads, but cannot be changed any more.
+  const isCurrent = loaded?.source === source;
+  const stored = loaded?.values;
+  const id = loaded?.id ?? "";
+  const change = loaded && props.change(id);
   // What the record will be, not what it is.
   const value =
     stored &&
@@ -200,9 +206,13 @@ export function RecordPanel(props: {
   return (
     <aside className="card right" aria-label={t.record}>
       <header>
-        <h2 className="grow cut">{props.title}</h2>
+        <h2 className="grow cut">{props.title(id)}</h2>
         {loading && <Spinner />}
-        {props.actions}
+        {id && props.actions && (
+          <span className="acts" inert={!isCurrent}>
+            {props.actions(id)}
+          </span>
+        )}
         {props.onStep && (
           <>
             <IconButton icon="up" title={t.previousRecord} onClick={() => props.onStep?.(-1)} />
@@ -221,7 +231,7 @@ export function RecordPanel(props: {
         {stored &&
           value?.map((cell, i) => {
             const column = props.columns[i];
-            const edit = change?.action === "delete" ? undefined : props.onEdit?.(column);
+            const edit = change?.action === "delete" ? undefined : props.onEdit?.(id, column);
             return (
               <Field
                 key={`${props.source}/${column.name}/${i}`}
@@ -230,7 +240,7 @@ export function RecordPanel(props: {
                 find={wanted}
                 utc={props.utc}
                 changed={!!change && Object.hasOwn(change.set, column.name)}
-                onEdit={edit && ((at) => edit(at, stored[i] ?? null))}
+                onEdit={edit && ((at) => isCurrent && edit(at, stored[i] ?? null))}
               />
             );
           })}

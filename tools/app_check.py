@@ -2,7 +2,7 @@
 
 The app must be built with `--features automation`. It gets its own data folder, so that the
 history on this computer stays as it is. If the variable OBX_LIBRARY names an ObjectBox library, it
-also edits records, but only in a copy of the file.
+also edits records, but only in a copy of the file. On a locked screen the times are far too long.
 """
 
 import json

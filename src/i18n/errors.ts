@@ -233,6 +233,12 @@ export const ERRORS: Record<string, [string, string, string, string]> = {
     "Файл изменился во время резервного копирования. Повторите попытку.",
     "バックアップ中にファイルが変更されました。もう一度お試しください。",
   ],
+  "This is a backup. Save the changes as a copy.": [
+    "Đây là bản sao lưu. Hãy lưu thay đổi thành bản sao.",
+    "这是备份。请将更改保存为副本。",
+    "Это резервная копия. Сохраните изменения в копию.",
+    "これはバックアップです。変更をコピーとして保存してください。",
+  ],
   "The backup cannot be read.": [
     "Không đọc được bản sao lưu.",
     "无法读取备份。",

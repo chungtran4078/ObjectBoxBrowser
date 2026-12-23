@@ -4,12 +4,14 @@
 #[cfg(feature = "automation")]
 mod automation;
 mod menu;
+#[cfg(target_os = "macos")]
+mod terminate;
 
 use obx_app::{App, Error};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
@@ -63,19 +65,29 @@ fn open_library_page(app: AppHandle) -> Result<(), Error> {
     app.opener().open_url(page, None::<&str>).map_err(failed)
 }
 
-/// Whether the page answered the last question about quitting.
-static ANSWERED: AtomicBool = AtomicBool::new(false);
+/// How often the page was asked about quitting, and the last question that it answered.
+static ASKED: AtomicUsize = AtomicUsize::new(0);
+static ANSWERED: AtomicUsize = AtomicUsize::new(0);
+
+/// Whether the page has changes. It can be late by a few milliseconds, so it is only used where
+/// the system wants an answer at once.
+static UNSAVED: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn set_unsaved(unsaved: bool) {
+    UNSAVED.store(unsaved, Relaxed);
+}
 
 /// Lets the page decide, because only it knows for sure whether changes would be lost. A flag on
 /// this side would be late if the window is closed right after a change.
 fn ask_to_quit(app: &AppHandle) {
-    ANSWERED.store(false, Relaxed);
+    let question = ASKED.fetch_add(1, Relaxed) + 1;
     let _ = app.emit("quit", ());
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(3));
         // A page that hangs must not keep the app open for ever.
-        if !ANSWERED.load(Relaxed) {
+        if ANSWERED.load(Relaxed) < question {
             app.exit(0);
         }
     });
@@ -84,8 +96,9 @@ fn ask_to_quit(app: &AppHandle) {
 /// The answer of the page: quit now, or stay because it asks the user.
 #[tauri::command]
 fn quit(app: AppHandle, now: bool) {
-    ANSWERED.store(true, Relaxed);
+    ANSWERED.store(ASKED.load(Relaxed), Relaxed);
     if now {
+        UNSAVED.store(false, Relaxed);
         app.exit(0);
     }
 }
@@ -119,6 +132,8 @@ fn main() {
             let paths = app.path();
             app.manage(Arc::new(App::new(&paths.app_data_dir()?, &paths.app_cache_dir()?)?));
             menu::attach(app);
+            #[cfg(target_os = "macos")]
+            terminate::attach(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -134,13 +149,16 @@ fn main() {
             open_repository,
             open_library_page,
             quit,
+            set_unsaved,
             launch_file,
             system_language,
             menu::set_menu,
             #[cfg(feature = "automation")]
             automation::automation,
             #[cfg(feature = "automation")]
-            automation::automation_close
+            automation::automation_close,
+            #[cfg(all(feature = "automation", target_os = "macos"))]
+            automation::automation_terminate
         ])
         .build(tauri::generate_context!())
         .expect("the app could not start");

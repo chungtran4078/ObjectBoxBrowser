@@ -2702,6 +2702,8 @@ dependencies = [
 name = "objectbox-browser"
 version = "0.1.1"
 dependencies = [
+ "objc2",
+ "objc2-app-kit",
  "obx-app",
  "serde_json",
  "sys-locale",

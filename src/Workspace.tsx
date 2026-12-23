@@ -1,7 +1,7 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { call, cancel, failure, newJob, type Opened, type QueryEntry } from "./api";
 import { DataView, type Layout, type View } from "./DataView";
-import { type Edits, tally } from "./edits";
+import { type Edits, markOutdated, tally } from "./edits";
 import type { ExportSource } from "./ExportDialog";
 import { count, displayName, shortPath } from "./format";
 import { HistoryPanel } from "./History";
@@ -10,7 +10,7 @@ import { translateError } from "./i18n/errors";
 import { Icon } from "./icons";
 import { LibraryDialog, loadLibrary } from "./Library";
 import type { Target } from "./Palette";
-import { isMac, modifier } from "./platform";
+import { isMac, modifier, setUnsaved } from "./platform";
 import { ReviewDialog } from "./Review";
 import { SettingsButton } from "./Settings";
 import { SqlView } from "./SqlView";
@@ -42,7 +42,10 @@ export interface WorkspaceActions {
   openQuery: (query: QueryEntry) => void;
   toggleEditing: () => void;
   /** Changes that are not in the file yet. */
-  pending: () => number;
+  pending: () => Edits;
+  /** After the file was loaded again, with the keys of changes to records that are different now. */
+  compared: (sent: Edits, keys: string[]) => void;
+  discard: () => void;
 }
 
 const EMPTY: View = { filters: [], sort: null };
@@ -100,7 +103,11 @@ export function Workspace(props: {
     setPast([]);
   };
   const toggleEditing = async () => {
-    if (editing) return edits.length ? setDialog("discard") : setEditing(false);
+    if (editing) {
+      if (edits.length) return setDialog("discard");
+      setPast([]);
+      return setEditing(false);
+    }
     try {
       // Better now than after an hour of changes.
       const library = await loadLibrary();
@@ -130,6 +137,10 @@ export function Workspace(props: {
     return () => removeEventListener("keydown", key);
   }, [undo]);
   const unsaved = edits.length > 0;
+  useEffect(() => {
+    void setUnsaved(unsaved).catch(report);
+  }, [unsaved]);
+  useEffect(() => () => void setUnsaved(false).catch(() => {}), []);
 
   useEffect(() => {
     const job = newJob();
@@ -246,7 +257,13 @@ export function Workspace(props: {
     },
     openQuery: (query) => openTab(query.sql, query.name),
     toggleEditing: () => void toggleEditing(),
-    pending: () => edits.length,
+    pending: () => edits,
+    compared: (sent, keys) => {
+      setEdits((old) => markOutdated(old, sent, keys));
+      // Earlier states would bring back changes that were not compared.
+      setPast([]);
+    },
+    discard: forget,
     targets: () =>
       sorted
         .filter(({ index }) => !isEmpty(index))

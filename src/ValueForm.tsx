@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type Column, failure } from "./api";
-import { fromInput, toCell, toInput } from "./edits";
+import { fromInput, hasMixedLines, keepLineEndings, toCell, toInput } from "./edits";
 import { t } from "./i18n";
 import { KindIcon } from "./icons";
 import * as json from "./json";
@@ -19,14 +19,15 @@ export function ValueForm(props: {
 }) {
   const { column, utc } = props;
   const initial = toInput(column, toCell(column, props.value), utc);
-  const [text, setText] = useState(initial ?? (column.kind === "bool" ? "false" : ""));
+  const [text, setText] = useState(initial ?? "");
+  // A field that is only looked at keeps its value, and NULL does not become an empty text.
+  const [touched, setTouched] = useState(false);
   const [error, setError] = useState("");
   const isDate = column.kind === "date" || column.kind === "datenano";
   const isLong = column.kind === "text" || column.kind === "list" || column.kind === "bytes";
   const wasJson = column.kind === "text" && !!initial && json.parse(initial) !== null;
 
   const apply = async (value: string | null) => {
-    // Nothing typed: keeps the difference between an empty text and NULL.
     if (value !== null && value === props.value) return props.onClose();
     try {
       const problem = await props.check(value);
@@ -37,8 +38,8 @@ export function ValueForm(props: {
     }
   };
   const submit = () => {
-    if (text === initial) return props.onClose();
-    const value = fromInput(column, text, utc);
+    if (!touched) return props.onClose();
+    const value = fromInput(column, isLong ? keepLineEndings(text, initial) : text, utc, props.value);
     if (value === null) setError(t.enterDate);
     else void apply(value);
   };
@@ -53,6 +54,7 @@ export function ValueForm(props: {
     value: text,
     onChange: (e: { target: { value: string } }) => {
       setText(e.target.value);
+      setTouched(true);
       setError("");
     },
   };
@@ -78,7 +80,10 @@ export function ValueForm(props: {
               ["true", "true"],
               ["false", "false"],
             ]}
-            onChange={setText}
+            onChange={(next) => {
+              setText(next);
+              setTouched(true);
+            }}
           />
         ) : isLong ? (
           <textarea
@@ -101,6 +106,7 @@ export function ValueForm(props: {
           </span>
         )}
         {isLong && <span className="dim">{t.newLineHint}</span>}
+        {touched && hasMixedLines(initial) && <span className="dim">{t.mixedLines}</span>}
         {wasJson && json.parse(text) === null && <span className="dim">{t.notJson}</span>}
         {error && (
           <span className="err" role="alert">
@@ -108,10 +114,16 @@ export function ValueForm(props: {
           </span>
         )}
         <span className="two">
-          {!column.id && (
-            <button type="button" className="btn" disabled={props.value === null} onClick={() => void apply(null)}>
-              {t.setNull}
+          {column.kind === "text" && props.value === null ? (
+            <button type="button" className="btn" onClick={() => void apply("")}>
+              {t.setEmpty}
             </button>
+          ) : (
+            !column.id && (
+              <button type="button" className="btn" disabled={props.value === null} onClick={() => void apply(null)}>
+                {t.setNull}
+              </button>
+            )
           )}
           <button type="submit" className="btn go">
             {t.done}

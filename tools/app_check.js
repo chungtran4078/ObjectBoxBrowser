@@ -6,13 +6,19 @@
   const one = (selector) => document.querySelector(selector);
   const button = (text) => all("button").find((b) => b.textContent.trim() === text && b.offsetParent);
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  // A window that is covered, or on a locked screen, gets no frames.
+  const frame = () =>
+    new Promise((done) => {
+      requestAnimationFrame(done);
+      setTimeout(done, 50);
+    });
   const until = async (what, test, limit = 60_000) => {
     const start = performance.now();
     for (;;) {
       const value = test();
       if (value) return value;
       if (performance.now() - start > limit) throw new Error(`timeout: ${what}`);
-      await new Promise((done) => requestAnimationFrame(done));
+      await frame();
     }
   };
   const timed = async (name, run) => {
@@ -86,6 +92,12 @@
     await until("question before closing", () => one("dialog[open]")?.innerText.includes("Discard 1 change?"), 5000);
     button("Keep editing").click();
     await until("still open", () => !one("dialog[open]") && one(".pending"));
+    if (navigator.userAgent.includes("Mac")) {
+      invoke("automation_terminate");
+      await until("question before quitting in the Dock", () => one("dialog[open]"), 5000);
+      button("Keep editing").click();
+      await until("not quit", () => !one("dialog[open]") && one(".pending"));
+    }
     invoke("automation_close");
     await until("second question", () => one("dialog[open]"), 5000);
     await say("PASS");
