@@ -10,8 +10,7 @@ const HEAD = 35;
 const PAGE = 100;
 const MAX_PAGES = 40;
 const OVERSCAN = 8;
-/** Browsers limit the height of an element. Above this, the scrollbar covers more than one pixel per pixel. */
-const MAX_HEIGHT = 12_000_000;
+const MIN_THUMB = 30;
 const SELECT_WIDTH = 42;
 export const MIN_WIDTH = 56;
 
@@ -92,74 +91,51 @@ function useRows(source: string, total: number, fetchRows: Props["fetchRows"]) {
   return { row, load };
 }
 
+/**
+ * Draws only the visible rows and scrolls them itself. A scrolling element as high as all rows
+ * would be simpler, but WebKit then uses more than a gigabyte of graphics memory while scrolling.
+ */
 export function Grid(props: Props) {
   const { total, columns, source } = props;
+  const frame = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [height, setHeight] = useState(0);
   /** Position in the full list of rows, in pixels. */
   const [top, setTop] = useState(0);
-  const expected = useRef(0);
   const { row, load } = useRows(source, total, props.fetchRows);
 
-  const full = total * ROW;
-  const view = Math.max(0, size.height - HEAD);
-  const height = Math.min(full, MAX_HEIGHT);
-  const maxTop = Math.max(0, full - view);
-  const maxScroll = Math.max(0, height - view);
-  const scaled = full > MAX_HEIGHT;
+  const view = Math.max(0, height - HEAD);
+  const maxTop = Math.max(0, total * ROW - view);
   const at = Math.min(top, maxTop);
   const first = Math.max(0, Math.floor(at / ROW) - OVERSCAN);
   const last = Math.min(total - 1, Math.ceil((at + view) / ROW) + OVERSCAN);
+  const scrollTo = (next: number) => setTop(Math.max(0, Math.min(maxTop, next)));
 
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
-    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight });
+    // Without the horizontal scrollbar, if it takes space.
+    const measure = () => setHeight(element.clientHeight);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
-  const scrollTo = useCallback(
-    (next: number) => {
-      const element = box.current;
-      if (!element) return;
-      const target = Math.max(0, Math.min(maxTop, next));
-      expected.current = scaled ? Math.round((target / maxTop) * maxScroll) : target;
-      element.scrollTop = expected.current;
-      setTop(target);
-    },
-    [maxTop, maxScroll, scaled],
-  );
-
-  useLayoutEffect(() => {
-    if (box.current) box.current.scrollTop = 0;
-    expected.current = 0;
-    setTop(0);
-  }, [source]);
+  useLayoutEffect(() => setTop(0), [source]);
 
   useEffect(() => {
     if (total > 0 && last >= first) load(first, last);
   }, [first, last, total, load]);
 
-  const onScroll = () => {
-    const element = box.current;
-    if (!element) return;
-    // Our own change of the scrollbar already has the exact position.
-    if (scaled && Math.abs(element.scrollTop - expected.current) < 1) return;
-    expected.current = -1;
-    setTop(scaled ? (element.scrollTop / maxScroll) * maxTop : element.scrollTop);
-  };
-
-  // With a compressed scrollbar, the wheel would jump over rows.
   const wheel = useLatest((e: WheelEvent) => {
-    if (!scaled || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
     e.preventDefault();
-    scrollTo(at + (e.deltaMode === 1 ? e.deltaY * ROW : e.deltaY));
+    const by = e.deltaMode === 1 ? e.deltaY * ROW : e.deltaMode === 2 ? e.deltaY * view : e.deltaY;
+    setTop((old) => Math.max(0, Math.min(maxTop, Math.min(old, maxTop) + by)));
   });
   useEffect(() => {
-    const element = box.current;
+    const element = frame.current;
     const listener = (e: WheelEvent) => wheel.current(e);
     element?.addEventListener("wheel", listener, { passive: false });
     return () => element?.removeEventListener("wheel", listener);
@@ -204,7 +180,6 @@ export function Grid(props: Props) {
   const select = !!props.onSelect;
   const template = `${select ? `${SELECT_WIDTH}px ` : ""}${columns.map((c) => `${c.width}px`).join(" ")}`;
   const width = columns.reduce((sum, c) => sum + c.width, select ? SELECT_WIDTH : 0);
-  const shift = scaled && maxScroll ? (at / maxTop) * maxScroll - at : 0;
   const rows = [];
   for (let index = first; index <= last; index++) {
     const values = row(index);
@@ -212,7 +187,7 @@ export function Grid(props: Props) {
       <GridRow
         key={index}
         index={index}
-        y={index * ROW + shift}
+        y={index * ROW - at}
         values={values}
         columns={columns}
         template={template}
@@ -228,23 +203,63 @@ export function Grid(props: Props) {
   return (
     <div
       className="grid"
-      ref={box}
+      ref={frame}
       role="grid"
       aria-rowcount={total + 1}
       aria-colcount={columns.length}
       tabIndex={0}
-      onScroll={onScroll}
       onKeyDown={onKeyDown}
     >
-      <div className="canvas" style={{ width, minWidth: "100%", height: height + HEAD }}>
-        <Header {...props} template={template} select={select} box={box} />
-        <div className="rows">{rows}</div>
-      </div>
-      {scaled && at > 0 && (
-        <div className="where" aria-hidden="true">
-          Row {count(Math.min(total, Math.floor(at / ROW) + 1))}
+      <div className="across" ref={box}>
+        <div className="canvas" style={{ width }}>
+          <Header {...props} template={template} select={select} box={box} />
+          <div className="rows">{rows}</div>
         </div>
-      )}
+      </div>
+      {maxTop > 0 && <Scrollbar at={at} max={maxTop} view={view} total={total} onScroll={scrollTo} />}
+    </div>
+  );
+}
+
+function Scrollbar(props: {
+  at: number;
+  max: number;
+  view: number;
+  total: number;
+  onScroll: (top: number) => void;
+}) {
+  const { at, max, view, total } = props;
+  const [dragging, setDragging] = useState(false);
+  const scroll = useLatest(props.onScroll);
+  const thumb = Math.max(MIN_THUMB, (view / (max + view)) * view);
+  const range = Math.max(1, view - thumb);
+  const y = (at / max) * range;
+
+  const press = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const track = e.currentTarget;
+    const pointer = e.clientY - track.getBoundingClientRect().top;
+    const grip = pointer >= y && pointer <= y + thumb ? pointer - y : thumb / 2;
+    const move = (clientY: number) =>
+      scroll.current(((clientY - track.getBoundingClientRect().top - grip) / range) * max);
+    const onMove = (m: PointerEvent) => move(m.clientY);
+    move(e.clientY);
+    setDragging(true);
+    track.setPointerCapture(e.pointerId);
+    track.addEventListener("pointermove", onMove);
+    const end = () => {
+      track.removeEventListener("pointermove", onMove);
+      setDragging(false);
+    };
+    track.addEventListener("lostpointercapture", end, { once: true });
+  };
+
+  return (
+    <div className="track" style={{ height: view }} onPointerDown={press} aria-hidden="true">
+      <div className={`thumb${dragging ? " on" : ""}`} style={{ height: thumb, transform: `translateY(${y}px)` }}>
+        {dragging && <span className="where">Row {count(Math.min(total, Math.floor(at / ROW) + 1))}</span>}
+      </div>
     </div>
   );
 }
@@ -359,6 +374,10 @@ function Header(
       removeEventListener("pointerup", end);
       removeEventListener("pointercancel", end);
       setDrag(null);
+      // The click that ends the drag comes right after this.
+      setTimeout(() => {
+        moved.current = false;
+      });
       if (e.type === "pointerup" && moved.current && before !== undefined && before !== column.key) {
         props.onReorder?.(column.key, before);
       }

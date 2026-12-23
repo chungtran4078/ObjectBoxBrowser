@@ -6,6 +6,7 @@ const column = (name: string, kind: Kind) => ({ name, kind, id: name === "id" })
 const entity: Entity = {
   name: "Order",
   original: "Order",
+  empty: false,
   columns: [column("id", "number"), column("name", "text"), column("paid", "bool"), column("at", "date")],
 };
 const all = entity.columns.map((c) => c.name);

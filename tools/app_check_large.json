@@ -1,0 +1,13 @@
+{
+  "entity": "Item",
+  "sort": "price",
+  "filter": ["name", "số 123"],
+  "pause": 800,
+  "idle": 15000,
+  "queries": [
+    ["SQL: join 700k x 120k", "SELECT t.action, count(*) AS n, sum(i.price) AS total FROM Item i JOIN Task t ON t.uuid = i.taskUuid GROUP BY t.action"],
+    ["SQL: search in JSON text", "SELECT id, action, request FROM Task WHERE request LIKE '%zzz-not-there%'"],
+    ["SQL: 700k rows, first 100k kept", "SELECT * FROM Item"],
+    ["SQL: count", "SELECT count(*) FROM Item WHERE done = 1"]
+  ]
+}

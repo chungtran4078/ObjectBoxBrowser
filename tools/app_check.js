@@ -1,0 +1,139 @@
+// Drives the real window: opens the file from the command line and uses every main feature.
+// Run by tools/app_check.py. Reports one line per step and fails on the first problem.
+(async () => {
+  const say = (text, exit) => window.__TAURI_INTERNALS__.invoke("automation", { text, exit });
+  const all = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const one = (selector) => document.querySelector(selector);
+  const button = (text) => all("button").find((b) => b.textContent.trim() === text && b.offsetParent);
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  const until = async (what, test, limit = 60_000) => {
+    const start = performance.now();
+    for (;;) {
+      const value = test();
+      if (value) return value;
+      if (performance.now() - start > limit) throw new Error(`timeout: ${what}`);
+      await new Promise((done) => requestAnimationFrame(done));
+    }
+  };
+  const timed = async (name, run) => {
+    const start = performance.now();
+    const detail = await run();
+    await say(JSON.stringify({ step: name, ms: Math.round((performance.now() - start) * 10) / 10, detail }));
+    // Time to measure the memory.
+    await sleep(window.__check?.pause ?? 0);
+  };
+  const setValue = (element, value) => {
+    const type = element.tagName === "SELECT" ? HTMLSelectElement : HTMLInputElement;
+    Object.getOwnPropertyDescriptor(type.prototype, "value").set.call(element, value);
+    element.dispatchEvent(new Event(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+  };
+  const cells = () => all(".pane:not([data-off]) .row .cell");
+  const loaded = () => cells().length > 0 && !one(".pane:not([data-off]) .wait") && cells()[0].innerText;
+  const foot = () => one(".pane:not([data-off]) .foot").innerText;
+  const finished = () => !/Stop|Running/.test(foot()) && !one(".pane:not([data-off]) .bar .spin");
+  const type = (text) => {
+    one(".pane:not([data-off]) .cm-content").focus();
+    document.execCommand("selectAll");
+    document.execCommand("insertText", false, text);
+  };
+  const run = async (sql) => {
+    type(sql);
+    await sleep(50);
+    button("Run").click();
+    await until("query starts", () => /Running/.test(foot()) || finished(), 5000);
+    await until("query ends", finished);
+    const failed = one(".pane:not([data-off]) .cover.err");
+    if (failed) throw new Error(failed.innerText);
+    return foot().split("\n").slice(0, 2).join(", ");
+  };
+  try {
+    const config = window.__check ?? {};
+    await timed("file open, first rows visible", async () => {
+      await until("first rows", loaded);
+      return one(".bar h1").innerText;
+    });
+    await timed("all entities counted", () => until("counts", () => all(".ents button").length && !one(".ents .n:empty")).then(() => all(".ents button").length));
+    const name = config.entity ?? one(".bar h1").innerText;
+    all(".ents button").find((b) => b.innerText.split("\n")[0] === name).click();
+    await until("entity", () => one(".bar h1").innerText === name && loaded() && finished());
+
+    // Presses the scrollbar at a fraction of its height.
+    const scrollTo = (part) => {
+      const track = one(".pane:not([data-off]) .track");
+      if (!track) return;
+      const { top, height } = track.getBoundingClientRect();
+      const at = { clientY: top + part * height, button: 0, pointerId: 1, bubbles: true };
+      track.setPointerCapture = () => {};
+      track.dispatchEvent(new PointerEvent("pointerdown", at));
+      track.dispatchEvent(new PointerEvent("lostpointercapture", at));
+    };
+    await timed("jump to the last row", async () => {
+      scrollTo(1);
+      await sleep(0);
+      await until("last rows", loaded);
+      return all(".row").at(-1).querySelector(".cell").innerText;
+    });
+    await timed("60 jumps while scrolling", async () => {
+      for (let i = 1; i <= 60; i++) {
+        scrollTo((i * 0.317) % 1);
+        await new Promise((done) => setTimeout(done, 16));
+      }
+      await until("rows", loaded);
+    });
+    await timed("record panel", async () => {
+      (all(".row")[5] ?? all(".row")[0]).click();
+      return (await until("record", () => all(".rec").length)) + " fields";
+    });
+
+    const column = config.sort ?? all(".h .title")[1].innerText.trim();
+    await timed(`sort by ${column}`, async () => {
+      all(".h .title").find((h) => h.innerText.trim() === column).click();
+      (await until("menu", () => button("Sort descending"))).click();
+      await sleep(30);
+      await until("sorted", () => finished() && loaded());
+      return foot().split("\n")[0];
+    });
+    const [filterColumn, filterText] = config.filter ?? [null, "a"];
+    await timed(`filter containing ${filterText}`, async () => {
+      button("Filter").click();
+      const fields = await until("form", () => all(".pop select").length === 2 && all(".pop select"));
+      if (filterColumn) setValue(fields[0], filterColumn);
+      setValue(await until("value", () => one(".pop input")), filterText);
+      await sleep(20);
+      button("Add filter").click();
+      await sleep(30);
+      await until("filtered", () => finished());
+      return one(".bar").innerText.split("\n").slice(0, 2).join(" ");
+    });
+
+    button("SQL").click();
+    await until("editor", () => one(".pane:not([data-off]) .cm-content"));
+    for (const [label, sql] of config.queries ?? []) await timed(label, () => run(sql));
+
+    if (config.queries) await timed("history", async () => {
+      button("History").click();
+      const entries = (await until("entries", () => all(".hist").length)) + " entries";
+      button("History").click();
+      return entries;
+    });
+    await timed("about", async () => {
+      one(".seek").click();
+      const field = await until("palette", () => one(".pal input"));
+      setValue(field, "about");
+      await sleep(50);
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      const text = (await until("about", () => one(".about dl"))).parentElement.innerText;
+      for (const part of ["Version", "Chung Tran", "chungtran4078/ObjectBoxBrowser"]) {
+        if (!text.includes(part)) throw new Error(`About lacks ${part}`);
+      }
+      all(".about button")[0].click();
+      return text.split("\n").filter(Boolean)[1];
+    });
+    await sleep(config.idle ?? 0);
+    await say("idle");
+    await sleep(window.__check?.pause ?? 0);
+    await say("PASS", 0);
+  } catch (error) {
+    await say(`FAIL ${error.message}\n${document.body.innerText.slice(0, 800)}`, 1);
+  }
+})();

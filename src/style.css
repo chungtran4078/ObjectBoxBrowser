@@ -554,17 +554,41 @@ kbd {
 .grid {
   position: absolute;
   inset: 0;
-  overflow: auto;
   outline-offset: -2px;
+}
+.across {
+  position: absolute;
+  inset: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 .canvas {
   position: relative;
+  min-width: 100%;
+  height: 100%;
   overflow: hidden;
-  overflow: clip;
+}
+.track {
+  position: absolute;
+  top: 35px;
+  right: 0;
+  width: 14px;
+  z-index: 3;
+}
+.thumb {
+  position: relative;
+  width: 7px;
+  margin-left: 4px;
+  border-radius: 4px;
+  background: var(--faint);
+  opacity: 0.45;
+}
+.track:hover .thumb,
+.thumb.on {
+  opacity: 0.8;
 }
 .head {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 2;
   display: grid;
   height: 35px;
@@ -646,9 +670,8 @@ kbd {
 }
 .rows {
   position: absolute;
-  top: 35px;
-  left: 0;
-  right: 0;
+  inset: 35px 0 0;
+  overflow: hidden;
 }
 .row {
   position: absolute;
@@ -677,7 +700,7 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.right-aligned {
+.canvas .right-aligned {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -689,18 +712,17 @@ kbd {
   background: var(--raise);
 }
 .where {
-  position: sticky;
-  left: 50%;
-  bottom: 12px;
-  width: max-content;
-  transform: translateX(-50%);
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
   padding: 3px 10px;
   border-radius: 8px;
   background: var(--ink);
   color: var(--card);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
+  white-space: nowrap;
 }
 .kind {
   display: grid;

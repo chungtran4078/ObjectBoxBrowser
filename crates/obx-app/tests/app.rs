@@ -83,6 +83,9 @@ fn opens_counts_and_closes() {
     let (opened, path) = client.open("shop.mdb");
     let names: Vec<_> = opened["entities"].as_array().unwrap().iter().map(|e| &e["name"]).collect();
     assert_eq!(names, ["Target", "AllTypes", "Customer", "Invoice", "Empty"]);
+    let empty: Vec<_> =
+        opened["entities"].as_array().unwrap().iter().map(|e| &e["empty"]).collect();
+    assert_eq!(empty, [true, true, false, false, true]);
     let session = &opened["session"];
     let (done, events) = client.events(json!({"cmd": "count", "session": session, "job": "c"}));
     done.unwrap();

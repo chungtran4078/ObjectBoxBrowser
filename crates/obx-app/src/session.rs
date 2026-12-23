@@ -62,6 +62,8 @@ pub struct EntityInfo {
     /// The name in SQL. Differs from the entity's own name if two names clash.
     pub name: String,
     pub original: String,
+    /// Known at once, while counting may take a moment.
+    pub empty: bool,
     pub columns: Vec<Column>,
 }
 
@@ -150,6 +152,7 @@ impl Session {
         let info = entities.enumerate().map(|(i, (entity, table))| EntityInfo {
             name: table.name.clone(),
             original: entity.name.clone(),
+            empty: self.is_empty(entity),
             columns: (table.columns.iter().zip(&entity.properties).zip(&self.kinds[i]))
                 .map(|((name, property), kind)| Column {
                     name: name.clone(),
@@ -159,6 +162,12 @@ impl Session {
                 .collect(),
         });
         info.collect()
+    }
+
+    /// False if the entity is damaged, so that it stays visible.
+    fn is_empty(&self, entity: &Entity) -> bool {
+        let mut records = self.db.database().records(entity);
+        records.seek(i64::MIN).and_then(|()| records.id()).is_ok_and(|id| id.is_none())
     }
 
     /// Emits the record count of each entity. Damaged ones get an error instead.

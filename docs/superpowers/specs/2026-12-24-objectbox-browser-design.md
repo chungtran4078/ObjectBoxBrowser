@@ -137,23 +137,13 @@ SQLite writes large sorts and temporary results to disk, with a 32 MB cache per 
 
 ## 6. Sessions and cancellation (`src-tauri`)
 
-An open file is a session. It holds the snapshot, the schema, shared lookup indexes, and one worker thread with its own SQLite connection for the grid and for each SQL tab. A slow SQL query therefore never blocks browsing.
+An open file is a session. It holds the snapshot, the schema, shared lookup indexes, and one SQLite connection for the grid and for each SQL tab. Requests run on background threads, so a slow SQL query never blocks browsing.
+
+All logic lives in the crate `obx-app`, which has a single entry point, `App::call`, that takes a JSON request. The Tauri shell only passes requests on. The same entry point serves the tests and a development server for running the interface in a browser.
 
 Each running query has an ID. Cancelling interrupts SQLite and sets a flag that index builds check regularly. Starting a new grid query cancels the previous one.
 
-| Command | Purpose |
-|---|---|
-| `open_file`, `refresh`, `close_file` | Session lifecycle |
-| `list_entities` | Names and columns at once. Record counts follow over a channel. |
-| `open_rows` | Start a grid query with filters and sort |
-| `fetch_rows` | Rows in a visible range |
-| `fetch_cell` | One full value |
-| `run_sql`, `fetch_sql_rows` | SQL tab |
-| `cancel` | Stop a query |
-| `preview_export`, `export` | Preview, then write CSV or JSON to a chosen path with progress |
-| `scan_folder`, `list_folders`, `remove_folder` | Folder scan, with results sent over a channel |
-| `list_files`, `update_file`, `remove_file` | File history |
-| `list_queries`, `update_query`, `remove_queries` | Query history |
+The requests are listed in `Request` in `crates/obx-app/src/lib.rs`.
 
 Integers outside JavaScript's safe range are sent as strings, so large IDs and nanosecond dates keep every digit.
 
@@ -161,9 +151,11 @@ Integers outside JavaScript's safe range are sent as strings, so large IDs and n
 
 **Entity grid.** The first 200 rows are shown immediately. In the background the query collects only the matching IDs in order, at 8 bytes per record. That list gives the row count and lets the scrollbar jump anywhere. Visible rows are then fetched by ID.
 
-**SQL tab.** Results have no guaranteed ID, so rows are read in order as the user scrolls. The app keeps at most 100,000 rows or 64 MB, whichever comes first, and then says so. Export has no such limit.
+**SQL tab.** Results have no guaranteed ID, so rows are read in order and kept. The app keeps at most 100,000 rows or 64 MB, whichever comes first, and then says so. They are read right away, so the row count is known. Export has no such limit.
 
-**Long values.** Grid cells carry at most 300 characters, or the folded key list for JSON, plus the full size. The full value loads only when opened in the detail panel. For SQL results, this re-runs the statement up to that row.
+**Drawing.** The grid draws only the visible rows and scrolls them itself. The usual approach, a scrolling element as high as all rows, made WebKit use 1.5 GB of graphics memory while scrolling through 700,000 rows.
+
+**Long values.** Grid cells carry at most 300 characters, or the folded key list for JSON, plus the full size. The full value loads only when opened in the detail panel. For SQL results, this re-runs the statement up to that row, but only if a value was shortened.
 
 ## 8. User interface
 

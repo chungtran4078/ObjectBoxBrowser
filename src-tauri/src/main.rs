@@ -1,6 +1,8 @@
 // Without this, Windows opens a console next to the window.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(feature = "automation")]
+mod automation;
 mod menu;
 
 use obx_app::{App, Error};
@@ -61,7 +63,10 @@ fn launch_file() -> Option<PathBuf> {
 }
 
 fn main() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "automation")]
+    let builder = automation::attach(builder);
+    let app = builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -76,7 +81,9 @@ fn main() {
             copy_text,
             reveal,
             open_repository,
-            launch_file
+            launch_file,
+            #[cfg(feature = "automation")]
+            automation::automation
         ])
         .build(tauri::generate_context!())
         .expect("the app could not start");

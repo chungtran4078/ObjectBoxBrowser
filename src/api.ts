@@ -13,6 +13,7 @@ export interface Column {
 export interface Entity {
   name: string;
   original: string;
+  empty: boolean;
   columns: Column[];
 }
 

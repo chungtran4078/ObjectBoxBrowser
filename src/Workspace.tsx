@@ -60,11 +60,7 @@ export function Workspace(props: {
   const [views, setViews] = useState<Record<string, View>>(saved.current.views ?? {});
   const [open, setOpen] = useState<Tab[]>(() => (saved.current.tabs ?? []).map((t) => newTab(t.sql, t.name)));
   const [front, setFront] = useState<string | null>(() => open[saved.current.tab ?? -1]?.id ?? null);
-  const [counts, setCounts] = useState<{ session: number; all: Map<number, number | string>; done: boolean }>({
-    session: 0,
-    all: new Map(),
-    done: false,
-  });
+  const [known, setKnown] = useState(new Map<number, number | string>());
   const [find, setFind] = useState("");
   const [showEmpty, setShowEmpty] = useState(false);
   const [panel, setPanel] = useState<"record" | "history">("record");
@@ -76,15 +72,15 @@ export function Workspace(props: {
     const job = newJob();
     const all = new Map<number, number | string>();
     let live = true;
-    const show = (done: boolean) => live && setCounts({ session: file.session, all: new Map(all), done });
-    const timer = setInterval(() => show(false), 60);
+    const show = () => live && setKnown(new Map(all));
+    const timer = setInterval(show, 60);
     call({ cmd: "count", session: file.session, job }, (e: { entity: number; count?: number; error?: string }) =>
       all.set(e.entity, e.count ?? e.error ?? ""),
     )
       .catch((error) => failure(error).cancelled || report(error))
       .finally(() => {
         clearInterval(timer);
-        show(true);
+        show();
       });
     return () => {
       live = false;
@@ -97,20 +93,18 @@ export function Workspace(props: {
     () => file.entities.map((entity, index) => ({ entity, index })).sort((a, b) => a.entity.name.localeCompare(b.entity.name)),
     [file.entities],
   );
-  const known = counts.all;
-  const isEmpty = (index: number) => known.get(index) === 0;
+  const isEmpty = (index: number) => file.entities[index].empty;
   const byName = file.entities.findIndex((e) => e.name === entityName);
   // Without a choice, the first entity that has records.
   const chosen =
     byName >= 0
       ? byName
-      : (sorted.find(({ index }) => known.has(index) && !isEmpty(index))?.index ??
-        (counts.done ? (sorted[0]?.index ?? -1) : -1));
+      : (sorted.find(({ entity }) => !entity.empty) ?? sorted[0])?.index ?? -1;
   const entity = file.entities[chosen];
   const wanted = find.trim().toLowerCase();
   const listed = sorted.filter(
     ({ entity, index }) =>
-      entity.name.toLowerCase().includes(wanted) && (showEmpty || index === chosen || (known.has(index) && !isEmpty(index))),
+      entity.name.toLowerCase().includes(wanted) && (showEmpty || index === chosen || !isEmpty(index)),
   );
   const hidden = sorted.filter(({ index }) => isEmpty(index) && index !== chosen).length;
 
@@ -258,7 +252,7 @@ export function Workspace(props: {
                 </button>
               );
             })}
-            {counts.done && !listed.length && (
+            {!listed.length && (
               <p className="empty">{wanted ? "No entity matches." : "This file has no records."}</p>
             )}
           </div>
@@ -312,7 +306,7 @@ export function Workspace(props: {
                 exportSource={props.exportSource}
               />
             ) : (
-              counts.done && <div className="cover empty">This file has no entities.</div>
+              <div className="cover empty">This file has no entities.</div>
             )}
             {open.map((tab) => (
               <SqlView
