@@ -51,9 +51,14 @@ export async function openLibraryPage() {
   else window.open("https://github.com/objectbox/objectbox-c/releases");
 }
 
-/** While true, closing the window asks the page first, with the menu action `quit`. */
-export const setUnsaved = async (unsaved: boolean) => void (inApp && (await invoke("set_unsaved", { unsaved })));
-export const quit = async () => void (inApp && (await invoke("quit")));
+/** Runs when the user closes the window or quits. The app waits for `quit` as the answer. */
+export function onQuit(run: () => void): () => void {
+  if (!inApp) return () => {};
+  const stop = listen("quit", run);
+  return () => void stop.then((f) => f());
+}
+/** `now` is false if the user has to decide first. */
+export const quit = async (now: boolean) => void (inApp && (await invoke("quit", { now })));
 
 export async function copyText(text: string) {
   if (inApp) await invoke("copy_text", { text });

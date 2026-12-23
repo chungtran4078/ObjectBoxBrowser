@@ -3,14 +3,13 @@
 use crate::failed;
 use obx_app::Error;
 use std::collections::HashMap;
-use std::sync::atomic::Ordering::Relaxed;
 use tauri::menu::{CheckMenuItem, Menu, MenuBuilder, MenuItem, SubmenuBuilder};
 use tauri::{App, AppHandle, Emitter, Wry};
 
 pub fn attach(app: &App) {
     app.on_menu_event(|app, event| {
-        if event.id() == "quit" && !crate::UNSAVED.load(Relaxed) {
-            return app.exit(0);
+        if event.id() == "quit" {
+            return crate::ask_to_quit(app);
         }
         let _ = app.emit("menu", event.id().as_ref());
     });

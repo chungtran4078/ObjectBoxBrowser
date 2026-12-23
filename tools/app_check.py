@@ -1,12 +1,14 @@
 """Use the real app and measure it: app_check.py <objectbox-browser> <data.mdb> [config.json].
 
 The app must be built with `--features automation`. It gets its own data folder, so that the
-history on this computer stays as it is.
+history on this computer stays as it is. If the variable OBX_LIBRARY names an ObjectBox library, it
+also edits records, but only in a copy of the file.
 """
 
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,6 +43,11 @@ def main():
     app, database = sys.argv[1:3]
     config = json.loads(Path(sys.argv[3]).read_text()) if len(sys.argv) > 3 else {}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
+        library = os.environ.get("OBX_LIBRARY")
+        if library:
+            config["library"] = str(Path(library).resolve())
+            (Path(home) / "edited").mkdir()
+            database = shutil.copy(database, Path(home) / "edited" / "data.mdb")
         script = Path(home) / "script.js"
         script.write_text(f"window.__check = {json.dumps(config)};\n" + SCRIPT.read_text(), encoding="utf-8")
         (Path(home) / "Library").mkdir()
@@ -55,9 +62,10 @@ def main():
                                    encoding="utf-8", stdout=subprocess.PIPE)
         stop = threading.Timer(240, process.kill)
         stop.start()
-        first, peak = None, {}
+        first, peak, passed = None, {}, False
         for line in process.stdout:
             first = first or time.perf_counter() - start
+            passed = passed or line.startswith("PASS")
             if line.startswith("{"):
                 step = json.loads(line)
                 print(f'{step["ms"]:>9.1f} ms  {step["step"]}  ({step.get("detail")})', flush=True)
@@ -74,6 +82,9 @@ def main():
         print(f"start to first rows {first:.2f} s" if first else "no output")
         if peak:
             print(f"highest memory after a step {sum(peak.values()):.1f} MB")
+        # The app can also end without an error before all steps are done.
+        if code == 0 and not passed:
+            sys.exit("FAIL the app ended too early")
         sys.exit(code)
 
 

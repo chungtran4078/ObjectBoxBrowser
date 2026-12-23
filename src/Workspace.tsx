@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { call, cancel, failure, newJob, type Opened, type QueryEntry } from "./api";
 import { DataView, type Layout, type View } from "./DataView";
 import { type Edits, tally } from "./edits";
@@ -10,7 +10,7 @@ import { translateError } from "./i18n/errors";
 import { Icon } from "./icons";
 import { LibraryDialog, loadLibrary } from "./Library";
 import type { Target } from "./Palette";
-import { isMac, modifier, setUnsaved } from "./platform";
+import { isMac, modifier } from "./platform";
 import { ReviewDialog } from "./Review";
 import { SettingsButton } from "./Settings";
 import { SqlView } from "./SqlView";
@@ -130,10 +130,6 @@ export function Workspace(props: {
     return () => removeEventListener("keydown", key);
   }, [undo]);
   const unsaved = edits.length > 0;
-  useEffect(() => {
-    setUnsaved(unsaved).catch(() => {});
-    return () => void (unsaved && setUnsaved(false).catch(() => {}));
-  }, [unsaved]);
 
   useEffect(() => {
     const job = newJob();
@@ -261,7 +257,8 @@ export function Workspace(props: {
           run: () => openEntity(entity.name),
         })),
   };
-  useEffect(() => {
+  // Before the page is painted, so that `pending` is never behind what the user sees.
+  useLayoutEffect(() => {
     props.actions.current = actions;
   });
   useEffect(() => () => void (props.actions.current = null), [props.actions]);

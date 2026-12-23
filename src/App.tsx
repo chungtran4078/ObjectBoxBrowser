@@ -18,6 +18,7 @@ import {
   onFileDrop,
   onMenu,
   openRepository,
+  onQuit,
   quit,
   setTitle,
   systemLanguage,
@@ -252,13 +253,18 @@ export function App() {
   };
 
   const last = useRef({ id: "", at: 0 });
+  const askToQuit = useLatest(() => {
+    const leave = !workspace.current?.pending();
+    void quit(leave).catch(report);
+    if (!leave) setDialog({ discard: () => void quit(true).catch(report) });
+  });
   const act = useLatest((id: string) => {
     // A shortcut can arrive twice, from the menu and from the page.
     const now = performance.now();
     if (last.current.id === id && now - last.current.at < 200) return;
     last.current = { id, at: now };
     // An open dialog blocks everything that needs the window behind it.
-    if (dialog && id !== "about" && id !== "repository" && id !== "quit") return;
+    if (dialog && id !== "about" && id !== "repository") return;
     perform.current(id);
   });
   const perform = useLatest((id: string) => {
@@ -287,8 +293,6 @@ export function App() {
       case "library":
       case "backups":
         return setDialog(id);
-      case "quit":
-        return guarded(() => void quit().catch(report));
       case "close":
         return workspace.current?.closeTab() ? undefined : guarded(() => void leave());
       case "open":
@@ -324,6 +328,7 @@ export function App() {
       .then((path) => void (path && openAny.current(path)), report);
     const stops = [
       onMenu((id) => act.current(id)),
+      onQuit(() => askToQuit.current()),
       onFileDrop(setDropping, (path) => {
         setDropping(false);
         void openAny.current(path);

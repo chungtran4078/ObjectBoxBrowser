@@ -11,6 +11,12 @@ pub fn automation(text: String, exit: Option<i32>) {
     }
 }
 
+/// Like a click on the close button of the window.
+#[tauri::command]
+pub fn automation_close(window: tauri::WebviewWindow) {
+    let _ = window.close();
+}
+
 pub fn attach(builder: Builder<Wry>) -> Builder<Wry> {
     builder.on_page_load(|webview, load| {
         if load.event() == PageLoadEvent::Finished {
