@@ -2,7 +2,7 @@
 use std::collections::HashSet;
 
 /// Makes names usable as SQLite identifiers in one namespace. Later duplicates get a suffix.
-pub(crate) fn unique<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+pub fn unique<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let mut seen = HashSet::new();
     let unique = |name: &'a str| {
         // SQLite reserves this prefix.
@@ -19,7 +19,8 @@ pub(crate) fn unique<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String
     names.into_iter().map(unique).collect()
 }
 
-pub(crate) fn quote(name: &str) -> String {
+/// Writes a name as an SQL identifier.
+pub fn quote(name: &str) -> String {
     // SQLite reads SQL up to the first NUL byte.
     format!("\"{}\"", name.replace('"', "\"\"").replace('\0', ""))
 }

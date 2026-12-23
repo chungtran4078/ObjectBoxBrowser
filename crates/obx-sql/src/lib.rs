@@ -1,8 +1,11 @@
 //! Runs read-only SQL on ObjectBox database files.
 mod index;
+mod kind;
 mod names;
 mod table;
 
+pub use kind::Kind;
+pub use names::{quote, unique};
 pub use obx_reader;
 pub use rusqlite;
 

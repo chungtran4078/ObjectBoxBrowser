@@ -1,5 +1,6 @@
 //! The SQLite virtual table that reads ObjectBox records on demand.
 use crate::index::{Index, hash};
+use crate::kind::Kind;
 use crate::names::quote;
 use crate::{Activity, Shared};
 use obx_reader::{PropertyType, Records, Value, decode};
@@ -35,21 +36,6 @@ pub(crate) fn attach(conn: &Connection, aux: &Aux) -> Result<()> {
         ))?;
     }
     Ok(())
-}
-
-fn declared_type(kind: PropertyType) -> &'static str {
-    use PropertyType::*;
-    match kind {
-        Bool | Byte | Short | Char | Int | Long | Date | DateNano | Relation => "INTEGER",
-        Float | Double => "REAL",
-        ByteVector | Flex | Unknown(_) => "BLOB",
-        _ => "TEXT",
-    }
-}
-
-/// How a column takes part in lookups. Vectors and bytes do not.
-fn is_scalar(kind: PropertyType) -> bool {
-    kind == PropertyType::String || matches!(declared_type(kind), "INTEGER" | "REAL")
 }
 
 /// Query plan bits, passed from `best_index` to `filter`.
@@ -95,8 +81,11 @@ unsafe impl VTab for Table {
             .ok_or_else(|| Error::ModuleError("unknown entity".into()))?;
         let properties = &aux.shared.db.entities()[position].properties;
         let columns = aux.shared.tables[position].columns.iter().zip(properties);
-        let columns: Vec<_> =
-            columns.map(|(name, p)| format!("{} {}", quote(name), declared_type(p.kind))).collect();
+        let columns: Vec<_> = columns
+            .map(|(name, p)| {
+                format!("{} {}", quote(name), Kind::of(p.kind, p.is_unsigned()).declaration())
+            })
+            .collect();
         let sql = CString::new(format!("CREATE TABLE x({})", columns.join(",")))?;
         let id_column = properties.iter().position(|p| p.is_id()).map(|i| i as c_int);
         Ok((Cow::Owned(sql), Table { base: sqlite3_vtab::default(), aux, position, id_column }))
@@ -121,7 +110,7 @@ unsafe impl VTab for Table {
                 }
                 // A literal is cheaper to scan for than to build an index for.
                 SQLITE_INDEX_CONSTRAINT_EQ
-                    if is_scalar(self.kind(column))
+                    if Kind::of(self.kind(column), false).is_scalar()
                         && info.rhs_value(i)?.is_none()
                         && info.collation(i)? == "BINARY" =>
                 {

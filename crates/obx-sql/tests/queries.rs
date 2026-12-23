@@ -1,8 +1,8 @@
 mod common;
 
 use common::{fixture, plain_copy, rows};
-use obx_sql::SqlDatabase;
 use obx_sql::rusqlite::types::Value;
+use obx_sql::{Kind, SqlDatabase};
 
 const QUERIES: &[&str] = &[
     // Scans, filters and sorting
@@ -109,4 +109,19 @@ fn maps_types_and_wide_ids() {
         query("SELECT text IS NULL, f64 IS NULL, raw IS NULL FROM AllTypes WHERE id = 3"),
         [[Value::Integer(1), Value::Integer(1), Value::Integer(1)]]
     );
+}
+
+#[test]
+fn column_kinds_survive_queries() {
+    let db = SqlDatabase::open(fixture("types.mdb")).unwrap();
+    let conn = db.connect().unwrap();
+    let sql = "SELECT a.day AS d, flag, nano, v32, text, raw, f32, i32, day + 1, count(*) \
+               FROM AllTypes a GROUP BY a.id ORDER BY a.id";
+    let statement = conn.prepare(sql).unwrap();
+    let kinds: Vec<_> =
+        statement.columns().map(|c| c.decl_type().and_then(Kind::from_declaration)).collect();
+    use Kind::*;
+    let expected = [Date, Bool, DateNano, List, Text, Bytes, Real, Int].map(Some);
+    assert_eq!(kinds[..8], expected);
+    assert_eq!(kinds[8..], [None, None]);
 }

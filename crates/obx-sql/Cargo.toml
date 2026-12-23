@@ -7,7 +7,7 @@ publish.workspace = true
 
 [dependencies]
 obx-reader = { path = "../obx-reader" }
-rusqlite = { version = "0.44.0", features = ["bundled", "hooks", "vtab"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "column_decltype", "hooks", "vtab"] }
 thiserror = "2"
 
 [dev-dependencies]
