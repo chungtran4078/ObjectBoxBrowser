@@ -9,8 +9,9 @@ use obx_app::{App, Error};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use tauri::ipc::{Channel, Response};
-use tauri::{AppHandle, Manager, RunEvent, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -55,6 +56,25 @@ fn open_repository(app: AppHandle) -> Result<(), Error> {
     app.opener().open_url(REPOSITORY, None::<&str>).map_err(failed)
 }
 
+#[tauri::command]
+fn open_library_page(app: AppHandle) -> Result<(), Error> {
+    let page = "https://github.com/objectbox/objectbox-c/releases";
+    app.opener().open_url(page, None::<&str>).map_err(failed)
+}
+
+/// Whether the page has changes that would be lost.
+static UNSAVED: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn set_unsaved(unsaved: bool) {
+    UNSAVED.store(unsaved, Relaxed);
+}
+
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
 /// The language that the user chose for the system, such as `vi-VN`.
 #[tauri::command]
 fn system_language() -> Option<String> {
@@ -86,11 +106,23 @@ fn main() {
             menu::attach(app);
             Ok(())
         })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event
+                && UNSAVED.load(Relaxed)
+            {
+                // The page asks the user, and then quits.
+                api.prevent_close();
+                let _ = window.emit("menu", "quit");
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             request,
             copy_text,
             reveal,
             open_repository,
+            open_library_page,
+            set_unsaved,
+            quit,
             launch_file,
             system_language,
             menu::set_menu,

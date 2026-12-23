@@ -9,12 +9,18 @@ export interface Column {
   /** Null for computed columns of a query. */
   kind: Kind | null;
   id: boolean;
+  /** Can be edited. For IDs: can be chosen for new records. */
+  editable: boolean;
 }
 
 export interface Entity {
   name: string;
   original: string;
   empty: boolean;
+  /** Why no record can be changed. */
+  locked: "sync" | "time_series" | null;
+  /** Records can be deleted, but not updated. */
+  fixed: boolean;
   columns: Column[];
 }
 
@@ -107,6 +113,8 @@ export interface Failure {
   message: string;
   offset?: number;
   cancelled?: boolean;
+  /** The key of the change that failed. */
+  change?: string;
 }
 
 export type OnEvent = (event: any) => void;

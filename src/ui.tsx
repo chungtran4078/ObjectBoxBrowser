@@ -38,6 +38,8 @@ export function Button(props: {
   children: ReactNode;
   onClick: (at: HTMLElement) => void;
   primary?: boolean;
+  /** For what cannot be undone easily. */
+  danger?: boolean;
   on?: boolean;
   disabled?: boolean;
   title?: string;
@@ -45,7 +47,7 @@ export function Button(props: {
   return (
     <button
       type="button"
-      className={`btn${props.primary ? " go" : ""}${props.on ? " on" : ""}`}
+      className={`btn${props.primary ? " go" : ""}${props.danger ? " danger" : ""}${props.on ? " on" : ""}`}
       disabled={props.disabled}
       title={props.title}
       onClick={(e) => props.onClick(e.currentTarget)}
@@ -184,6 +186,32 @@ export function Dialog(props: {
     >
       <div className="inside">{props.children}</div>
     </dialog>
+  );
+}
+
+/** Asks before something gets lost. */
+export function Confirm(props: {
+  title: string;
+  text: string;
+  action: string;
+  back: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog label={props.title} className="small" onClose={props.onClose}>
+      <header>
+        <h2 className="grow">{props.title}</h2>
+      </header>
+      <p className="note dim">{props.text}</p>
+      <footer>
+        <span className="grow" />
+        <Button onClick={props.onClose}>{props.back}</Button>
+        <Button danger onClick={props.onConfirm}>
+          {props.action}
+        </Button>
+      </footer>
+    </Dialog>
   );
 }
 

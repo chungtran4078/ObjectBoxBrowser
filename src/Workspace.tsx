@@ -1,17 +1,20 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call, cancel, failure, newJob, type Opened, type QueryEntry } from "./api";
 import { DataView, type Layout, type View } from "./DataView";
+import { type Edits, tally } from "./edits";
 import type { ExportSource } from "./ExportDialog";
 import { count, displayName, shortPath } from "./format";
 import { HistoryPanel } from "./History";
 import { t } from "./i18n";
 import { translateError } from "./i18n/errors";
 import { Icon } from "./icons";
+import { LibraryDialog, loadLibrary } from "./Library";
 import type { Target } from "./Palette";
-import { isMac, modifier } from "./platform";
+import { isMac, modifier, setUnsaved } from "./platform";
+import { ReviewDialog } from "./Review";
 import { SettingsButton } from "./Settings";
 import { SqlView } from "./SqlView";
-import { Button, IconButton, report, Search, toast, useLatest } from "./ui";
+import { Button, Confirm, IconButton, report, Search, toast, useLatest } from "./ui";
 
 interface Tab {
   id: string;
@@ -37,6 +40,9 @@ export interface WorkspaceActions {
   closeTab: () => boolean;
   targets: () => Target[];
   openQuery: (query: QueryEntry) => void;
+  toggleEditing: () => void;
+  /** Changes that are not in the file yet. */
+  pending: () => number;
 }
 
 const EMPTY: View = { filters: [], sort: null };
@@ -57,6 +63,9 @@ export function Workspace(props: {
   utc: boolean;
   onUtc: () => void;
   onSettings: (at: HTMLElement) => void;
+  onOpen: (path: string) => void;
+  /** The file was changed and opened again. */
+  onApplied: (file: Opened) => void;
 }) {
   const { file, utc } = props;
   const saved = useRef((file.state ?? {}) as Saved);
@@ -71,6 +80,60 @@ export function Workspace(props: {
   const [ran, setRan] = useState(0);
   const [unnamed, setUnnamed] = useState<number | null>(null);
   const [side, setSide] = useState<HTMLElement | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [edits, setEdits] = useState<Edits>([]);
+  /** Earlier states, for undo. */
+  const [past, setPast] = useState<Edits[]>([]);
+  const [dialog, setDialog] = useState<"review" | "discard" | "library" | null>(null);
+
+  const change = useCallback(
+    (update: (old: Edits) => Edits) => {
+      const next = update(edits);
+      if (next === edits) return;
+      setPast((old) => [...old.slice(-99), edits]);
+      setEdits(next);
+    },
+    [edits],
+  );
+  const forget = () => {
+    setEdits([]);
+    setPast([]);
+  };
+  const toggleEditing = async () => {
+    if (editing) return edits.length ? setDialog("discard") : setEditing(false);
+    try {
+      // Better now than after an hour of changes.
+      const library = await loadLibrary();
+      if (library.version) setEditing(true);
+      else setDialog("library");
+    } catch (error) {
+      report(error);
+    }
+  };
+  const undo = useLatest(() => {
+    if (!past.length) return;
+    setEdits(past[past.length - 1]);
+    setPast(past.slice(0, -1));
+  });
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const on = e.target;
+      if (e.code !== "KeyZ" && e.key.toLowerCase() !== "z") return;
+      if (!(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey) return;
+      // Text fields have their own undo.
+      if (on instanceof Element && on.matches("input:not([type=checkbox]), textarea, [contenteditable=true]")) return;
+      if (document.querySelector("dialog[open], [role=dialog]")) return;
+      e.preventDefault();
+      undo.current();
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [undo]);
+  const unsaved = edits.length > 0;
+  useEffect(() => {
+    setUnsaved(unsaved).catch(() => {});
+    return () => void (unsaved && setUnsaved(false).catch(() => {}));
+  }, [unsaved]);
 
   useEffect(() => {
     const job = newJob();
@@ -186,6 +249,8 @@ export function Workspace(props: {
       return true;
     },
     openQuery: (query) => openTab(query.sql, query.name),
+    toggleEditing: () => void toggleEditing(),
+    pending: () => edits.length,
     targets: () =>
       sorted
         .filter(({ index }) => !isEmpty(index))
@@ -202,9 +267,10 @@ export function Workspace(props: {
   useEffect(() => () => void (props.actions.current = null), [props.actions]);
 
   const total = chosen >= 0 ? known.get(chosen) : undefined;
+  const counts = tally(edits);
   return (
     <>
-      <header className="top">
+      <header className={editing ? "top editing" : "top"}>
         <button type="button" className="file" title={`${file.path}\n${t.openAnother}`} onClick={props.onLeave}>
           <Icon name="box" />
           <b className="cut">{displayName(file)}</b>
@@ -216,6 +282,9 @@ export function Workspace(props: {
           <span className="grow cut">{t.goToHint}</span>
           <kbd>{modifier}K</kbd>
         </button>
+        <Button icon="pencil" title={t.editHint} on={editing} onClick={() => void toggleEditing()}>
+          {editing ? t.editing : t.edit}
+        </Button>
         <Button
           icon="clock"
           title={`${t.queryHistory} (${modifier}${isMac ? "Y" : "H"})`}
@@ -315,6 +384,8 @@ export function Workspace(props: {
                 onSql={(sql, name) => openTab(sql, name, true)}
                 onExport={props.onExport}
                 exportSource={props.exportSource}
+                edits={editing ? edits : null}
+                onEdits={change}
               />
             ) : (
               <div className="cover empty">{t.fileHasNoEntities}</div>
@@ -356,6 +427,71 @@ export function Workspace(props: {
           />
         )}
       </div>
+      {unsaved && (
+        <div className="pending" role="status">
+          <b>
+            {[
+              [counts.updated, t.countChanged],
+              [counts.added, t.countNew],
+              [counts.deleted, t.countDeleted],
+            ]
+              .filter(([n]) => n)
+              .map(([n, text]) => (text as (n: number) => string)(n as number))
+              .join(", ")}
+          </b>
+          <span className="grow cut dim" title={t.notWritten}>
+            {t.notWritten}
+          </span>
+          <IconButton
+            icon="undo"
+            title={t.undoChange}
+            disabled={!past.length}
+            onClick={() => undo.current()}
+          />
+          <Button onClick={() => setDialog("discard")}>{t.discard}</Button>
+          <Button primary onClick={() => setDialog("review")}>
+            {t.review}
+          </Button>
+        </div>
+      )}
+      {dialog === "review" && (
+        <ReviewDialog
+          file={file}
+          edits={edits}
+          onEdits={(next) => change(() => next)}
+          utc={utc}
+          onApplied={(opened) => {
+            forget();
+            setDialog(null);
+            if (opened) props.onApplied(opened);
+            else props.onReload();
+          }}
+          onReload={props.onReload}
+          onOpenCopy={props.onOpen}
+          onLibrary={() => setDialog("library")}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "library" && (
+        <LibraryDialog
+          onReady={() => setEditing(true)}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "discard" && (
+        <Confirm
+          title={t.discardQuestion(edits.length)}
+          text={t.discardHint}
+          action={t.discard}
+          back={t.keepEditing}
+          onClose={() => setDialog(null)}
+          onConfirm={() => {
+            forget();
+            setEditing(false);
+            setDialog(null);
+          }}
+        />
+      )}
     </>
   );
 }

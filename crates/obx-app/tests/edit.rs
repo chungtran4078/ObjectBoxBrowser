@@ -276,8 +276,9 @@ fn saves_copies_and_files_with_other_names() {
     let before = fs::read(&editor.path).unwrap();
     let change = editor.change("update", "Team", json!("2"), &[("name", json!("Green"))]);
     let copy = editor.path.with_file_name("copy.mdb");
-    let answer =
-        editor.client.call(editor.request(&[change.clone()], json!({"target": {"copy": copy}})));
+    let answer = editor
+        .client
+        .call(editor.request(std::slice::from_ref(&change), json!({"target": {"copy": copy}})));
     assert_eq!(answer["path"], json!(copy));
     assert_eq!(fs::read(&editor.path).unwrap(), before);
     let opened = editor.client.call(json!({"cmd": "open", "path": copy}));
@@ -285,7 +286,8 @@ fn saves_copies_and_files_with_other_names() {
         editor.client.grid(&opened["session"], editor.entity("Team"), json!([]), json!(null));
     assert_eq!(rows[1][2], "Green");
 
-    let same = editor.request(&[change.clone()], json!({"target": {"copy": editor.path}}));
+    let same =
+        editor.request(std::slice::from_ref(&change), json!({"target": {"copy": editor.path}}));
     assert_eq!(editor.client.fail(same)["message"], "Choose another file name for the copy.");
     editor.apply(&[change]);
     assert_eq!(editor.rows("Team")[1][2], "Green");

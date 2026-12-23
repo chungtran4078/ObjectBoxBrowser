@@ -34,6 +34,27 @@ export async function chooseTarget(name: string): Promise<string | null> {
   return save({ defaultPath: name, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
 }
 
+export async function chooseLibrary(): Promise<string | null> {
+  if (!inApp) return ask("Path of libobjectbox");
+  return open({
+    title: t.library,
+    filters: [
+      { name: t.library, extensions: ["dylib", "so", "dll"] },
+      { name: t.allFiles, extensions: ["*"] },
+    ],
+  });
+}
+
+/** Where ObjectBox offers its library. */
+export async function openLibraryPage() {
+  if (inApp) await invoke("open_library_page");
+  else window.open("https://github.com/objectbox/objectbox-c/releases");
+}
+
+/** While true, closing the window asks the page first, with the menu action `quit`. */
+export const setUnsaved = async (unsaved: boolean) => void (inApp && (await invoke("set_unsaved", { unsaved })));
+export const quit = async () => void (inApp && (await invoke("quit")));
+
 export async function copyText(text: string) {
   if (inApp) await invoke("copy_text", { text });
   else await navigator.clipboard.writeText(text);

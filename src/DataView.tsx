@@ -1,6 +1,19 @@
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Cell, call, cancel, type Column, type Entity, failure, type Finished, newJob, type Opened } from "./api";
+import {
+  type Change,
+  drop,
+  type Edits,
+  find,
+  insert,
+  MAX_CHANGES,
+  remove,
+  setValue,
+  stored,
+  type Target,
+  toRequest,
+} from "./edits";
 import type { ExportSource } from "./ExportDialog";
 import { describe, FilterForm } from "./FilterForm";
 import { count, duration } from "./format";
@@ -9,7 +22,8 @@ import { t } from "./i18n";
 import { Icon, KindIcon } from "./icons";
 import { RecordPanel } from "./Record";
 import { conditions, type Filter, type Sort, toSql } from "./sql";
-import { type Anchor, Button, Popover, report, Spinner, useLatest } from "./ui";
+import { type Anchor, Button, IconButton, Popover, report, Spinner, useLatest } from "./ui";
+import { ValueForm } from "./ValueForm";
 
 export interface View {
   filters: Filter[];
@@ -23,6 +37,8 @@ export interface Layout {
   widths?: Record<string, number>;
 }
 
+/** Most records that are copied at once. */
+const MAX_COPIES = 100;
 /** Most rows that one Shift-click selects. */
 const MAX_RANGE = 100_000;
 
@@ -51,7 +67,13 @@ interface Query {
   error: string | null;
 }
 
-type Shown = "filter" | "columns" | { head: string } | { filter: Filter; index: number };
+type Shown =
+  | "filter"
+  | "columns"
+  | { head: string }
+  | { filter: Filter; index: number }
+  /** `original` is what the file contains, in the form of `Change.set`. */
+  | { edit: Column; target: Target; original: string | null | undefined };
 
 export function DataView(props: {
   file: Opened;
@@ -71,9 +93,19 @@ export function DataView(props: {
   onSql: (sql: string, name: string) => void;
   onExport: (format?: "csv" | "json") => void;
   exportSource: RefObject<(() => ExportSource | null) | null>;
+  /** Null while the file is only viewed. */
+  edits: Edits | null;
+  onEdits: (change: (old: Edits) => Edits) => void;
 }) {
-  const { file, index, view, layout, utc } = props;
+  const { file, index, view, layout, utc, edits } = props;
   const entity = file.entities[index];
+  const canEdit = !!edits && !entity.locked;
+  /** The new record in the side panel. */
+  const [fresh, setFresh] = useState<string | null>(null);
+  const mine = useMemo(() => edits?.filter((c) => c.entity === entity.name) ?? [], [edits, entity.name]);
+  const changes = useMemo(() => new Map(mine.filter((c) => c.id && c.action !== "insert").map((c) => [c.id as string, c])), [mine]);
+  const added = mine.filter((c) => c.action === "insert");
+  const freshChange = added.find((c) => c.key === fresh);
   const [query, setQuery] = useState<Query>({ job: "", rows: 0, done: null, error: null });
   const [current, setCurrent] = useState<number | null>(null);
   const [reveal, setReveal] = useState(0);
@@ -141,6 +173,7 @@ export function DataView(props: {
   const choose = useCallback(
     (at: number) => {
       setCurrent(at);
+      setFresh(null);
       props.onShowRecord();
     },
     [props.onShowRecord],
@@ -196,6 +229,55 @@ export function DataView(props: {
     };
   });
 
+  const editField = useLatest((at: HTMLElement, column: Column, target: Target, original: string | null | undefined) =>
+    setAnchor({ at, show: { edit: column, target, original } }),
+  );
+  const onEditCell = useLatest(async (row: Row, name: string, at: HTMLElement) => {
+    const column = entity.columns.find((c) => c.name === name);
+    const id = row[0] as string;
+    if (!column || changes.get(id)?.action === "delete") return;
+    if (!column.editable || column.id || entity.fixed) return report({ message: entity.fixed ? t.onlyDelete : t.cannotEdit(name) });
+    try {
+      // The grid only has the beginning of long values.
+      const values = await call<Cell[]>({ cmd: "record", session: file.session, entity: index, id });
+      const original = stored(column, values[entity.columns.indexOf(column)] ?? null);
+      editField.current(at, column, { entity: entity.name, id }, original);
+    } catch (e) {
+      report(e);
+    }
+  });
+  const editCell = useCallback((...args: [Row, string, HTMLElement]) => void onEditCell.current(...args), [onEditCell]);
+  /** Asks the Rust side about one value and returns what is wrong with it. */
+  const checkValue = async (column: Column, target: Target, value: string | null) => {
+    const old = find(edits ?? [], target);
+    const base: Change =
+      old?.action === "insert"
+        ? { ...old, set: {} }
+        : { key: "check", entity: entity.name, action: "update", id: "id" in target ? target.id : null, set: {} };
+    const one = column.id ? { ...base, id: value || null } : { ...base, set: { [column.name]: value } };
+    type Answer = { problem: { message: string } | null };
+    const [answer] = await call<Answer[]>({
+      cmd: "check_changes",
+      session: file.session,
+      job: newJob(),
+      changes: toRequest([one], file),
+    });
+    return answer.problem && failure(answer.problem).message;
+  };
+  const add = (from: string[] | null) => {
+    if (from && from.length > MAX_COPIES) return report({ message: t.tooManyCopies(MAX_COPIES) });
+    const next = insert(edits ?? [], entity.name, from);
+    if (next.edits.length > MAX_CHANGES) return report({ message: t.tooManyChanges(MAX_CHANGES) });
+    props.onEdits(() => next.edits);
+    setFresh(next.keys[0]);
+    props.onShowRecord();
+  };
+  const removeRecords = (ids: string[]) => {
+    const next = remove(edits ?? [], entity.name, ids);
+    if (next.length > MAX_CHANGES) return report({ message: t.tooManyChanges(MAX_CHANGES) });
+    props.onEdits(() => next);
+  };
+
   const setFilters = (filters: Filter[]) => props.onView({ ...view, filters });
   const setHidden = (name: string, hide: boolean) => {
     const others = (layout.hidden ?? []).filter((n) => n !== name);
@@ -229,7 +311,18 @@ export function DataView(props: {
           {view.filters.length && total !== undefined ? t.part(found || "…", count(total)) : total !== undefined ? count(total) : found}
         </span>
         {running && <Spinner />}
+        {edits && entity.locked && (
+          <span className="tag plain" title={entity.locked === "sync" ? t.lockedSync : t.lockedTime}>
+            <Icon name="lock" />
+            {t.readOnly}
+          </span>
+        )}
         <span className="grow" />
+        {canEdit && (
+          <Button icon="plus" onClick={() => add(null)}>
+            {t.addRecord}
+          </Button>
+        )}
         <Button icon="filter" onClick={(at) => setAnchor({ at, show: "filter" })}>
           {t.filter}
         </Button>
@@ -267,6 +360,33 @@ export function DataView(props: {
         </div>
       )}
 
+      {added.length > 0 && (
+        <div className="chips new" role="group" aria-label={t.newRecords}>
+          {added.map((change, i) => (
+            <span className={`chip${change.key === fresh ? " on" : ""}`} key={change.key}>
+              <button
+                type="button"
+                aria-pressed={change.key === fresh}
+                onClick={() => {
+                  setFresh(change.key);
+                  props.onShowRecord();
+                }}
+              >
+                {t.newRecordNumber(i + 1)} <b>{Object.values(change.set).find((value) => value) ?? ""}</b>
+              </button>
+              <button
+                type="button"
+                aria-label={`${t.removeChange}: ${t.newRecordNumber(i + 1)}`}
+                title={t.removeChange}
+                onClick={() => props.onEdits((old) => drop(old, change.key))}
+              >
+                <Icon name="x" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="body">
         <Grid
           source={job}
@@ -283,6 +403,8 @@ export function DataView(props: {
           onReorder={move}
           selected={selected}
           onSelect={onSelect}
+          changes={changes}
+          onEdit={canEdit ? editCell : undefined}
         />
         {error && <div className="cover empty err">{props.damaged ?? error}</div>}
         {done && rows === 0 && (
@@ -307,6 +429,25 @@ export function DataView(props: {
             <button type="button" onClick={() => props.onExport()}>
               {t.exportSelected}
             </button>
+            {canEdit && (
+              <>
+                {!entity.fixed && (
+                  <button type="button" onClick={() => add([...selected])}>
+                    {t.duplicateSelected}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="err"
+                  onClick={() => {
+                    removeRecords([...selected]);
+                    setSelected(new Set());
+                  }}
+                >
+                  {t.deleteSelected}
+                </button>
+              </>
+            )}
             <button type="button" onClick={() => setSelected(new Set())}>
               {t.clearSelection}
             </button>
@@ -438,8 +579,70 @@ export function DataView(props: {
         </Popover>
       )}
 
+      {anchor && typeof shown === "object" && "edit" in shown && edits && (
+        <ValueForm
+          key={shown.edit.name}
+          at={anchor.at}
+          column={shown.edit}
+          value={(() => {
+            const change = find(edits, shown.target);
+            if (shown.edit.id) return change?.id ?? null;
+            return change && Object.hasOwn(change.set, shown.edit.name)
+              ? change.set[shown.edit.name]
+              : (shown.original ?? null);
+          })()}
+          utc={utc}
+          check={(value) => checkValue(shown.edit, shown.target, value)}
+          onClose={close}
+          onApply={(value) => {
+            const { edit: column, target, original } = shown;
+            close();
+            props.onEdits((old) => {
+              const change = find(old, target);
+              if (column.id && change) return old.map((c) => (c === change ? { ...c, id: value?.trim() || null } : c));
+              return setValue(old, target, column.name, value, original);
+            });
+          }}
+        />
+      )}
+
       {props.active &&
         props.showRecord &&
+        freshChange &&
+        props.side &&
+        createPortal(
+          <RecordPanel
+            title={t.newRecordNumber(added.indexOf(freshChange) + 1)}
+            source={`new/${freshChange.key}`}
+            load={async () => {
+              if (!freshChange.from) return entity.columns.map(() => null);
+              const request = { cmd: "record", session: file.session, entity: index, id: freshChange.from };
+              const values = await call<Cell[]>(request);
+              return values.map((value, i) => (entity.columns[i].id ? null : value));
+            }}
+            columns={entity.columns}
+            utc={utc}
+            onClose={() => setFresh(null)}
+            change={
+              // Shown like a field, although it is not one.
+              freshChange.id === null
+                ? freshChange
+                : {
+                    ...freshChange,
+                    set: { ...freshChange.set, [entity.columns.find((c) => c.id)?.name ?? ""]: freshChange.id },
+                  }
+            }
+            onEdit={(column) =>
+              column.editable
+                ? (at, cell) => editField.current(at, column, { key: freshChange.key }, stored(column, cell))
+                : undefined
+            }
+          />,
+          props.side,
+        )}
+      {props.active &&
+        props.showRecord &&
+        !freshChange &&
         current !== null &&
         current < rows &&
         props.side &&
@@ -453,6 +656,34 @@ export function DataView(props: {
             utc={utc}
             onStep={step}
             onClose={() => setCurrent(null)}
+            changes={changes}
+            actions={
+              canEdit
+                ? (id) => {
+                    const change = changes.get(id);
+                    return change?.action === "delete" ? (
+                      <IconButton
+                        icon="undo"
+                        title={t.keepRecord}
+                        onClick={() => props.onEdits((old) => drop(old, change.key))}
+                      />
+                    ) : (
+                      <>
+                        {!entity.fixed && <IconButton icon="plus" title={t.duplicateRecord} onClick={() => add([id])} />}
+                        <IconButton icon="trash" title={t.deleteRecord} onClick={() => removeRecords([id])} />
+                      </>
+                    );
+                  }
+                : undefined
+            }
+            onEdit={
+              canEdit && !entity.fixed
+                ? (id, column) =>
+                    column.editable && !column.id
+                      ? (at, cell) => editField.current(at, column, { entity: entity.name, id }, stored(column, cell))
+                      : undefined
+                : undefined
+            }
           />,
           props.side,
         )}
@@ -469,14 +700,19 @@ function GridRecord(props: {
   utc: boolean;
   onStep: (by: number) => void;
   onClose: () => void;
+  changes: Map<string, Change>;
+  actions?: (id: string) => ReactNode;
+  onEdit?: (id: string, column: Column) => ((at: HTMLElement, cell: Cell) => void) | undefined;
 }) {
-  const { file, index, job, row, columns } = props;
+  const { file, index, job, row, columns, onEdit } = props;
   const [id, setId] = useState("");
   const load = async () => {
     const session = file.session;
     const [found] = await call<string[]>({ cmd: "grid_ids", session, job, start: row, end: row + 1 });
+    const values = await call<Cell[]>({ cmd: "record", session, entity: index, id: found });
+    // Together with the values, so that an edit never mixes two records.
     setId(found);
-    return call<Cell[]>({ cmd: "record", session, entity: index, id: found });
+    return values;
   };
   return (
     <RecordPanel
@@ -487,6 +723,9 @@ function GridRecord(props: {
       utc={props.utc}
       onStep={props.onStep}
       onClose={props.onClose}
+      change={props.changes.get(id)}
+      actions={id && props.actions?.(id)}
+      onEdit={onEdit && ((column) => onEdit(id, column))}
     />
   );
 }

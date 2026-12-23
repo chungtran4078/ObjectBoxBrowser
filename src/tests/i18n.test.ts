@@ -66,6 +66,11 @@ test("errors are translated and keep their values", () => {
   expect(translateError("/a/b.mdb was not found.")).toBe("Không tìm thấy /a/b.mdb.");
   expect(translateError("Invoice: the database is damaged: page size")).toBe("Invoice: Database bị hỏng: page size");
   expect(translateError("no such column: nope")).toBe("no such column: nope");
+  expect(translateError("Enter a whole number from -128 to 127.")).toBe("Hãy nhập số nguyên từ -128 đến 127.");
+  expect(translateError("Enter a list such as [1, 2].")).toBe("Hãy nhập danh sách, ví dụ [1, 2].");
+  expect(translateError("Person.email must be unique, and another record has this value.")).toBe(
+    "Person.email phải là duy nhất, nhưng một bản ghi khác đã có giá trị này.",
+  );
   setLanguage("en");
   expect(translateError("This file is closed.")).toBe("This file is closed.");
 });
@@ -73,14 +78,14 @@ test("errors are translated and keep their values", () => {
 test("every message of the Rust side has a translation", () => {
   const files = import.meta.glob("../../crates/*/src/*.rs", { query: "?raw", import: "default", eager: true });
   // Mistakes of the interface and details for developers, which users do not get to see.
-  const internal = ["Cancelled", "This is not an ID.", "There is no such history.", "made by a newer version", "{message}"];
+  const internal = ["Cancelled", "This is not an ID.", "Not possible.", "There is no such history.", "made by a newer version", "{message}"];
   const found = new Set<string>();
   for (const source of Object.values(files) as string[]) {
     const code = source.split("#[cfg(test)]")[0];
     for (const pattern of [
       /\bError::new\(\s*(?:format!\(\s*)?"((?:[^"\\]|\\.)*)"/g,
       /#\[error\("((?:[^"\\]|\\.)*)"\)\]/g,
-      /let message = format!\(\s*"((?:[^"\\]|\\.)*)"/g,
+      /(?:let message =|=>) format!\(\s*"((?:[^"\\]|\\.)*)"/g,
     ]) {
       for (const [, text] of code.matchAll(pattern)) found.add(text.replaceAll('\\"', '"').replace(/\{\w*\}/g, "{}"));
     }

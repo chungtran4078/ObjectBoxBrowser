@@ -78,7 +78,7 @@ pub fn parse(property: &Property, text: Option<&str>) -> Result<Field<'static>> 
                     .chunks_exact(4)
                     .any(|b| !f32::from_le_bytes(b.try_into().expect("4 bytes")).is_finite())
             {
-                return Err(Error::new("Enter a list such as [0.5, 2]."));
+                return Err(list_error("[0.5, 2]"));
             }
             field
         }
@@ -98,7 +98,11 @@ fn scalar(bytes: &[u8]) -> Field<'static> {
 
 fn items<T: DeserializeOwned>(text: &str, example: &str) -> Result<Vec<T>> {
     let list = serde_json::from_str(text);
-    list.map_err(|_| Error::new(format!("Enter a list such as {example}.")))
+    list.map_err(|_| list_error(example))
+}
+
+fn list_error(example: &str) -> Error {
+    Error::new(format!("Enter a list such as {example}."))
 }
 
 fn hex(text: &str) -> Result<Vec<u8>> {

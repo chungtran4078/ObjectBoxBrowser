@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useState } from "react";
 import type { Cell, Column } from "./api";
 import { CellView } from "./Cell";
+import { type Change, toCell } from "./edits";
 import { bytes, cellDate, digits } from "./format";
 import { t } from "./i18n";
 import { KindIcon } from "./icons";
@@ -106,7 +107,14 @@ export function recordJson(columns: Column[], values: Cell[]): string {
   return json.print({ type: "object", items });
 }
 
-function Field(props: { column: Column; cell: Cell; find: string; utc: boolean }) {
+function Field(props: {
+  column: Column;
+  cell: Cell;
+  find: string;
+  utc: boolean;
+  changed: boolean;
+  onEdit?: (at: HTMLElement) => void;
+}) {
   const { column, cell, find } = props;
   const text = typeof cell === "string" ? cell : null;
   const tree = useMemo(() => (text !== null && text.length <= MAX_PARSED ? json.parse(text) : null), [text]);
@@ -144,13 +152,17 @@ function Field(props: { column: Column; cell: Cell; find: string; utc: boolean }
     );
   }
   return (
-    <div className="rec">
+    <div className={props.changed ? "rec changed" : "rec"}>
       <div className="k">
         <KindIcon kind={column.kind} />
         <span className="cut">
           <Marked text={column.name} find={find} />
         </span>
-        {cell !== null && <IconButton icon="copy" title={t.copyNamed(column.name)} onClick={copy} />}
+        {props.changed && <span className="badge">{t.badgeChanged}</span>}
+        <span className={props.onEdit ? "acts edit" : "acts"}>
+          {props.onEdit && <IconButton icon="pencil" title={t.editNamed(column.name)} onClick={props.onEdit} />}
+          {cell !== null && <IconButton icon="copy" title={t.copyNamed(column.name)} onClick={copy} />}
+        </span>
       </div>
       <div className="v">{value}</div>
     </div>
@@ -164,11 +176,23 @@ export function RecordPanel(props: {
   load: () => Promise<Cell[]>;
   columns: Column[];
   utc: boolean;
-  onStep: (by: number) => void;
+  onStep?: (by: number) => void;
   onClose: () => void;
+  /** Buttons for the whole record. */
+  actions?: ReactNode;
+  change?: Change;
+  /** Undefined if the column cannot be edited. */
+  onEdit?: (column: Column) => ((at: HTMLElement, cell: Cell) => void) | undefined;
 }) {
+  const { change } = props;
   const [find, setFind] = useState("");
-  const { value, error, loading } = useLoaded(props.load, [props.source]);
+  const { value: stored, error, loading } = useLoaded(props.load, [props.source]);
+  // What the record will be, not what it is.
+  const value =
+    stored &&
+    props.columns.map((column, i) =>
+      change && Object.hasOwn(change.set, column.name) ? toCell(column, change.set[column.name]) : (stored[i] ?? null),
+    );
   const wanted = find.trim().toLowerCase();
   const copy = () => {
     if (value) copyText(recordJson(props.columns, value)).then(() => toast(t.copiedRecord), report);
@@ -178,8 +202,13 @@ export function RecordPanel(props: {
       <header>
         <h2 className="grow cut">{props.title}</h2>
         {loading && <Spinner />}
-        <IconButton icon="up" title={t.previousRecord} onClick={() => props.onStep(-1)} />
-        <IconButton icon="down" title={t.nextRecord} onClick={() => props.onStep(1)} />
+        {props.actions}
+        {props.onStep && (
+          <>
+            <IconButton icon="up" title={t.previousRecord} onClick={() => props.onStep?.(-1)} />
+            <IconButton icon="down" title={t.nextRecord} onClick={() => props.onStep?.(1)} />
+          </>
+        )}
         <IconButton icon="copy" title={t.copyRecord} disabled={!value} onClick={copy} />
         <IconButton icon="x" title={t.close} onClick={props.onClose} />
       </header>
@@ -188,16 +217,23 @@ export function RecordPanel(props: {
       </div>
       <div className="scroll">
         {error && <p className="empty err">{error}</p>}
-        {value &&
-          props.columns.map((column, i) => (
-            <Field
-              key={`${props.source}/${column.name}/${i}`}
-              column={column}
-              cell={value[i] ?? null}
-              find={wanted}
-              utc={props.utc}
-            />
-          ))}
+        {change?.action === "delete" && <p className="note gone-note">{t.willBeDeleted}</p>}
+        {stored &&
+          value?.map((cell, i) => {
+            const column = props.columns[i];
+            const edit = change?.action === "delete" ? undefined : props.onEdit?.(column);
+            return (
+              <Field
+                key={`${props.source}/${column.name}/${i}`}
+                column={column}
+                cell={cell}
+                find={wanted}
+                utc={props.utc}
+                changed={!!change && Object.hasOwn(change.set, column.name)}
+                onEdit={edit && ((at) => edit(at, stored[i] ?? null))}
+              />
+            );
+          })}
       </div>
     </aside>
   );
