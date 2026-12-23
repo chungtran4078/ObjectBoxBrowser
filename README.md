@@ -56,17 +56,18 @@ GROUP BY c.name
 
 Measured in the real app on an Apple M4 Pro, with a 676 MB file of 700,000 small and 120,000 large records that was already in the file cache of macOS:
 
-| Step | Time |
-|---|---|
-| Start of the app until rows are visible | 0.3 to 0.5 s |
-| Open a file until rows are visible | 0.07 s |
-| Jump to the last of 700,000 rows | 0.03 s |
-| Sort 700,000 rows | 0.2 s |
-| Filter 700,000 rows by text | 0.1 s |
-| Search 120,000 JSON texts | 0.2 s |
-| Join 700,000 with 120,000 rows and group them | 0.8 s |
+| Step | Time | RAM |
+|---|---|---|
+| Start of the app until rows are visible | 0.3 to 0.5 s | 280 MB |
+| Open a file until rows are visible | 0.05 s | 280 MB |
+| Jump to the last of 700,000 rows | 0.03 s | 250 MB |
+| Sort 700,000 rows | 0.2 s | 300 MB |
+| Filter 700,000 rows by text | 0.15 s | 300 MB |
+| Search 120,000 JSON texts | 0.2 s | 300 MB |
+| Join 700,000 with 120,000 rows and group them | 0.8 s | 290 MB |
+| Leave the window alone for 15 seconds | | 160 MB |
 
-Memory, including the three helper processes of the system's web view, stays between 240 and 310 MB during this test. About 30 MB of it belongs to the app itself. Many actions within a few seconds can push it to about 450 MB for a moment, until the web view cleans up. A window that is left alone after opening a file settles at about 140 MB. The size of the file hardly matters.
+RAM is measured right after each step and includes the three helper processes of the system's web view. The app itself uses 25 to 40 MB of it. Many actions within a few seconds can push the total to about 450 MB for a moment, until the web view cleans up. The size of the file hardly matters.
 
 `tools/app_check.py` repeats this measurement.
 
