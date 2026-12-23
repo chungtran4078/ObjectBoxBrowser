@@ -1,0 +1,88 @@
+// Without this, Windows opens a console next to the window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod menu;
+
+use obx_app::{App, Error};
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::ipc::{Channel, Response};
+use tauri::{AppHandle, Manager, RunEvent, State};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_opener::OpenerExt;
+
+const REPOSITORY: &str = "https://github.com/chungtran4078/ObjectBoxBrowser";
+
+fn failed(error: impl ToString) -> Error {
+    Error::new(error.to_string())
+}
+
+/// Every request of the interface, see `Request` in `obx-app`.
+#[tauri::command]
+async fn request(
+    app: State<'_, Arc<App>>,
+    body: String,
+    events: Channel<Value>,
+) -> Result<Response, Error> {
+    let app = app.inner().clone();
+    let work = move || {
+        app.call(&body, &|event| {
+            // Fails only if the page is gone, and then nobody waits for the event.
+            let _ = events.send(event);
+        })
+    };
+    let answer = tauri::async_runtime::spawn_blocking(work).await.map_err(failed)??;
+    // The answer is JSON already.
+    Ok(Response::new(answer))
+}
+
+#[tauri::command]
+fn copy_text(app: AppHandle, text: String) -> Result<(), Error> {
+    app.clipboard().write_text(text).map_err(failed)
+}
+
+/// Shows a file in Finder or Explorer.
+#[tauri::command]
+fn reveal(app: AppHandle, path: PathBuf) -> Result<(), Error> {
+    app.opener().reveal_item_in_dir(path).map_err(failed)
+}
+
+#[tauri::command]
+fn open_repository(app: AppHandle) -> Result<(), Error> {
+    app.opener().open_url(REPOSITORY, None::<&str>).map_err(failed)
+}
+
+/// The file or folder given on the command line.
+#[tauri::command]
+fn launch_file() -> Option<PathBuf> {
+    let path = std::env::args_os().nth(1).map(PathBuf::from)?;
+    path.exists().then_some(path)
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let paths = app.path();
+            app.manage(Arc::new(App::new(&paths.app_data_dir()?, &paths.app_cache_dir()?)?));
+            menu::attach(app)?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            request,
+            copy_text,
+            reveal,
+            open_repository,
+            launch_file
+        ])
+        .build(tauri::generate_context!())
+        .expect("the app could not start");
+    app.run(|handle, event| {
+        if let RunEvent::Exit = event {
+            handle.state::<Arc<App>>().close_all();
+        }
+    });
+}

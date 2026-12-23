@@ -3,7 +3,10 @@
 
 # Build output and local tools
 /target/
+/dist/
+/node_modules/
 /.venv/
+/src-tauri/gen/
 
 # Local databases may contain real customer data
 /data_test/

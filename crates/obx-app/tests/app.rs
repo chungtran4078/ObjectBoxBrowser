@@ -185,6 +185,12 @@ fn filters_and_sorts_like_the_source() {
     let error = client.fail(json!({"cmd": "open_grid", "session": opened["session"], "job": "x",
         "entity": entity, "filters": filter(2, "equals", "abc")}));
     assert_eq!(error["message"], "\"abc\" is not a number.");
+    let ids = client.call(json!({"cmd": "open_grid", "session": opened["session"], "job": "i",
+        "entity": entity}));
+    assert_eq!(ids["rows"], all.len());
+    let ids = client.call(json!({"cmd": "grid_ids", "session": opened["session"], "job": "i",
+        "start": 1, "end": 4}));
+    assert_eq!(ids, json!(["2", "3", "4"]));
     // The grid of an earlier job is gone.
     client.grid(&opened["session"], entity, json!([]), Value::Null);
     let stale = client.fail(json!({"cmd": "grid_rows", "session": opened["session"], "job": "old",
@@ -301,15 +307,15 @@ fn exports_can_be_read_back() {
     }
 
     let lines = json!({"format": "json_lines", "columns": [6, 5, 0]});
-    let (_, text) = export(grid(), json!(["3", "1"]), options(lines), "two.jsonl");
+    let (_, text) = export(grid(), json!(["3", "1", "99999"]), options(lines), "two.jsonl");
     let lines: Vec<Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(lines.len(), 2);
     assert_eq!(
         lines[0].as_object().unwrap().keys().collect::<Vec<_>>(),
         ["payload", "createdAt", "id"]
     );
-    assert_eq!((&lines[1]["id"], &lines[1]["payload"]["no"]), (&json!(1), &json!(0)));
-    assert_eq!(lines[1]["createdAt"], "2025-06-15T15:06:40.000Z");
+    assert_eq!((&lines[0]["id"], &lines[0]["payload"]["no"]), (&json!(1), &json!(0)));
+    assert_eq!(lines[0]["createdAt"], "2025-06-15T15:06:40.000Z");
 
     let (_, text) = export(grid(), json!(["1", "2"]), options(json!({"bom": true})), "two.csv");
     let mut rows = text.strip_prefix('\u{feff}').unwrap().split("\r\n");

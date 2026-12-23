@@ -1,0 +1,275 @@
+import { useState } from "react";
+import logo from "../assets/logo/app-icon.svg";
+import { call, cancel, type FileEntry, type Folder, type FoundFile, newJob } from "./api";
+import { bytes, count, displayName, plural, when } from "./format";
+import { HistoryMenu, NameField } from "./History";
+import { Icon } from "./icons";
+import { chooseFile, chooseFolder, reveal } from "./platform";
+import { type Anchor, Button, Choice, IconButton, Popover, report, Search, Spinner, toast } from "./ui";
+
+export interface Scan {
+  job: string;
+  path: string;
+  folders: number;
+  found: FoundFile[];
+}
+
+/** Scans a folder and reports what it finds on the way. */
+export async function scanFolder(path: string, update: (scan: Scan | null) => void) {
+  let scan: Scan = { job: newJob(), path, folders: 0, found: [] };
+  update(scan);
+  try {
+    const folder = await call<Folder>({ cmd: "scan", path, job: scan.job }, (event) => {
+      scan = event.found ? { ...scan, found: [...scan.found, event.found] } : { ...scan, folders: event.folders };
+      update(scan);
+    });
+    const total = folder.result.found.length;
+    toast(folder.result.stopped ? "Scan stopped" : `Found ${plural(total, "database")}`);
+  } catch (error) {
+    report(error);
+  } finally {
+    update(null);
+  }
+}
+
+export function Start(props: {
+  files: FileEntry[];
+  folders: Folder[];
+  scan: Scan | null;
+  tab: "files" | "folders";
+  onTab: (tab: "files" | "folders") => void;
+  opening: string | null;
+  dropping: boolean;
+  onOpen: (path: string) => void;
+  onScan: (path: string) => void;
+  onChanged: () => void;
+}) {
+  const [find, setFind] = useState("");
+  const [menu, setMenu] = useState<Anchor<"history" | FileEntry> | null>(null);
+  const [naming, setNaming] = useState<string | null>(null);
+  const { scan } = props;
+  const wanted = find.trim().toLowerCase();
+  const matches = (...texts: string[]) => texts.some((text) => text.toLowerCase().includes(wanted));
+  const change = (request: Parameters<typeof call>[0]) => call(request).then(props.onChanged, report);
+
+  const pickFile = async () => {
+    const path = await chooseFile().catch(report);
+    if (path) props.onOpen(path);
+  };
+  const pickFolder = async () => {
+    const path = await chooseFolder().catch(report);
+    if (path) props.onScan(path);
+  };
+  const locate = async (file: FileEntry) => {
+    const to = await chooseFile().catch(report);
+    if (!to) return;
+    await change({ cmd: "move_file", path: file.path, to });
+    props.onOpen(to);
+  };
+
+  const files = props.files.filter((file) => matches(file.label, file.path));
+  // A new folder is listed as soon as its scan starts.
+  const folders: Folder[] =
+    scan && !props.folders.some((f) => f.path === scan.path)
+      ? [{ path: scan.path, scannedAt: 0, result: { found: [], denied: [], folders: 0, stopped: false } }, ...props.folders]
+      : props.folders;
+  const shown = menu?.show;
+
+  return (
+    <div className="start">
+      <div>
+        <h1>
+          <img src={logo} alt="" width={44} height={44} />
+          ObjectBox Browser
+        </h1>
+        <div className={`drop${props.dropping ? " over" : ""}`}>
+          <div className="grow">
+            <b>Drop a data.mdb file or a folder</b>
+            <div className="dim">Files open read-only. The original is never changed.</div>
+          </div>
+          {props.opening && <Spinner />}
+          <Button icon="folder" disabled={!!scan} onClick={pickFolder}>
+            Scan folder
+          </Button>
+          <Button primary disabled={!!props.opening} onClick={pickFile}>
+            Choose file
+          </Button>
+        </div>
+
+        <div className="lists">
+          <Choice
+            label="Show"
+            value={props.tab}
+            options={[
+              ["files", "File history"],
+              ["folders", "Folders"],
+            ]}
+            onChange={props.onTab}
+          />
+          <span className="grow" />
+          <Search label="Search files" value={find} onChange={setFind} />
+          <IconButton icon="more" title="History settings" onClick={(at) => setMenu({ at, show: "history" })} />
+        </div>
+
+        {props.tab === "files" ? (
+          <div className="card files">
+            {files.map((file) => (
+              <div className="line-item" key={file.path}>
+                <IconButton
+                  icon="pin"
+                  title={file.pinned ? "Unpin" : "Pin"}
+                  on={file.pinned}
+                  onClick={() => change({ cmd: "update_file", path: file.path, change: { pinned: !file.pinned } })}
+                />
+                {naming === file.path ? (
+                  <div className="open">
+                    <NameField
+                      label="Label"
+                      value={file.label}
+                      onDone={(label) => {
+                        setNaming(null);
+                        if (label !== null) void change({ cmd: "update_file", path: file.path, change: { label } });
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="open"
+                    onClick={() => (file.missing ? void locate(file) : props.onOpen(file.path))}
+                  >
+                    <div className="cut">
+                      <b>{displayName(file)}</b>
+                      {file.missing && <span className="tag">Missing</span>}
+                    </div>
+                    <div className="dim cut" title={file.path}>
+                      {file.path}
+                    </div>
+                  </button>
+                )}
+                {file.missing ? (
+                  <Button onClick={() => void locate(file)}>Locate</Button>
+                ) : (
+                  <>
+                    <span className="dim size-col">{bytes(file.size)}</span>
+                    <span className="dim when">{when(file.openedAt)}</span>
+                  </>
+                )}
+                <IconButton icon="more" title="More" onClick={(at) => setMenu({ at, show: file })} />
+              </div>
+            ))}
+            {!files.length && (
+              <p className="empty">{wanted ? "No file matches." : "Files you open appear here."}</p>
+            )}
+          </div>
+        ) : folders.length ? (
+          folders.map((folder) => {
+            const active = scan?.path === folder.path ? scan : null;
+            const { denied, stopped } = folder.result;
+            const found = active ? active.found : folder.result.found;
+            const relative = (path: string) => path.slice(folder.path.length).replace(/^[/\\]/, "") || path;
+            const listed = found.filter((file) => matches(folder.path, file.path));
+            return (
+              <section className="card files" key={folder.path} aria-label={folder.path}>
+                <div className="line-item title">
+                  <span className="mark">{active ? <Spinner /> : <Icon name="folder" />}</span>
+                  <div className="grow">
+                    <b className="cut" title={folder.path}>
+                      {folder.path}
+                    </b>
+                    <div className="dim cut">
+                      {active
+                        ? `Scanning, ${plural(active.folders, "folder")} checked, ${count(found.length)} found`
+                        : `${plural(found.length, "database")}, scanned ${when(folder.scannedAt).toLowerCase()}${stopped ? ", stopped early" : ""}`}
+                      {!active && denied.length > 0 && (
+                        <span title={denied.join("\n")}>, {plural(denied.length, "folder")} without permission</span>
+                      )}
+                    </div>
+                  </div>
+                  {active ? (
+                    <Button onClick={() => cancel(active.job)}>Stop</Button>
+                  ) : (
+                    <>
+                      <Button icon="refresh" disabled={!!scan} onClick={() => props.onScan(folder.path)}>
+                        Scan again
+                      </Button>
+                      <IconButton
+                        icon="x"
+                        title="Remove folder from list"
+                        onClick={() => change({ cmd: "forget_folder", path: folder.path })}
+                      />
+                    </>
+                  )}
+                </div>
+                {listed.map((file) => (
+                  <div className="line-item" key={file.path}>
+                    <span className="mark">
+                      <Icon name="box" />
+                    </span>
+                    <button type="button" className="open" onClick={() => props.onOpen(file.path)}>
+                      <b className="cut">{relative(file.path)}</b>
+                      <div className="dim cut">{plural(file.entities, "entity", "entities")}</div>
+                    </button>
+                    <span className="dim size-col">{bytes(file.size)}</span>
+                    <span className="dim when">{when(file.modified)}</span>
+                  </div>
+                ))}
+                {!active && !listed.length && (
+                  <p className="empty">{wanted ? "No file matches." : "No ObjectBox databases in this folder."}</p>
+                )}
+              </section>
+            );
+          })
+        ) : (
+          <div className="card empty">
+            Scan a folder to find every ObjectBox database inside it.
+            <br />
+            <Button icon="folder" onClick={pickFolder}>
+              Scan folder
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {menu && shown === "history" && (
+        <HistoryMenu at={menu.at} onClose={() => setMenu(null)} onChanged={props.onChanged} />
+      )}
+      {menu && typeof shown === "object" && (
+        <Popover at={menu.at} label={displayName(shown)} onClose={() => setMenu(null)}>
+          <button
+            type="button"
+            onClick={() => {
+              setMenu(null);
+              setNaming(shown.path);
+            }}
+          >
+            <Icon name="text" />
+            {shown.label ? "Change label" : "Add label"}
+          </button>
+          <button
+            type="button"
+            disabled={shown.missing}
+            onClick={() => {
+              setMenu(null);
+              reveal(shown.path).catch(report);
+            }}
+          >
+            <Icon name="folder" />
+            Show in folder
+          </button>
+          <hr />
+          <button
+            type="button"
+            onClick={() => {
+              setMenu(null);
+              void change({ cmd: "forget_file", path: shown.path });
+            }}
+          >
+            <Icon name="x" />
+            Remove from history
+          </button>
+        </Popover>
+      )}
+    </div>
+  );
+}

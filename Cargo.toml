@@ -1,13 +1,19 @@
 [workspace]
 resolver = "3"
-members = ["crates/obx-app", "crates/obx-reader", "crates/obx-sql"]
+members = ["crates/obx-app", "crates/obx-reader", "crates/obx-sql", "src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.93"
 authors = ["Chung Tran <chungtran4078@gmail.com>"]
 publish = false
 
 # The tests decode a lot of data; a little optimization makes them several times faster.
 [profile.dev]
 opt-level = 1
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

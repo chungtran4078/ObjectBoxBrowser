@@ -206,6 +206,14 @@ impl Store {
         Ok(())
     }
 
+    /// Stars a query, also if it never ran, and returns its ID.
+    pub fn save_query(&self, path: &str, sql: &str) -> Result<i64> {
+        let insert = "INSERT INTO queries(path, sql, ran_at, runs, starred) VALUES (?, ?, ?, 0, 1)
+             ON CONFLICT DO UPDATE SET starred = 1 RETURNING id";
+        let values = params![path, sql.trim(), now()];
+        Ok(self.db.query_row(insert, values, |row| row.get(0))?)
+    }
+
     /// Entries of one file or of all, newest first, whose SQL or name contains the text.
     pub fn queries(&self, path: Option<&str>, text: &str) -> Result<Vec<QueryEntry>> {
         let sql = "SELECT id, path, sql, name, starred, ran_at, runs, ms, rows, error FROM queries
@@ -369,6 +377,11 @@ mod tests {
         let kept = &store.queries(Some("/a"), "mine").unwrap()[0];
         assert_eq!((kept.runs, kept.starred, kept.rows), (2, true, Some(3)));
         assert!(store.queries(Some("/other"), "").unwrap().is_empty());
+
+        assert_eq!(store.save_query("/a", "SELECT 'first'").unwrap(), id);
+        store.save_query("/a", "SELECT 'new'").unwrap();
+        let saved = &store.queries(Some("/a"), "'new'").unwrap()[0];
+        assert_eq!((saved.runs, saved.starred), (0, true));
     }
 
     #[test]

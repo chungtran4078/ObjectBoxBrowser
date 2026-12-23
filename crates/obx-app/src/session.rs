@@ -11,7 +11,7 @@ use obx_sql::{Kind, SqlConnection, SqlDatabase};
 use serde::Serialize;
 use serde_json::value::{RawValue, to_raw_value};
 use serde_json::{Value as Json, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -226,6 +226,14 @@ impl Session {
         if grid.job == id { Ok(grid) } else { Err(Error::cancelled()) }
     }
 
+    /// IDs of the rows `start..end`, as text because JavaScript would round large ones.
+    pub fn grid_ids(&self, id: &str, start: usize, end: usize) -> Result<Vec<String>> {
+        let grid = self.grid(id)?;
+        let ids = lock(&grid.ids);
+        let ids = ids.get(start..end.min(ids.len())).unwrap_or_default();
+        Ok(ids.iter().map(i64::to_string).collect())
+    }
+
     /// Rows `start..end` of the grid, each with the ID first.
     pub fn grid_rows(&self, id: &str, start: usize, end: usize) -> Result<Vec<Vec<Json>>> {
         let grid = self.grid(id)?;
@@ -335,12 +343,15 @@ impl Session {
         Ok(found)
     }
 
-    /// The rows of the grid, or only the given ones, with the chosen columns.
-    pub fn grid_source(&self, id: &str, only: Option<Vec<i64>>) -> Result<Source> {
+    /// The rows of the grid in their order, or only the given ones, with the chosen columns.
+    pub fn grid_source(&self, id: &str, only: Option<HashSet<i64>>) -> Result<Source> {
         let grid = self.grid(id)?;
         let names = &self.db.tables()[grid.entity].columns;
         let columns = names.iter().cloned().zip(self.kinds[grid.entity].iter().copied()).collect();
-        let ids = only.unwrap_or_else(|| lock(&grid.ids).clone());
+        let mut ids = lock(&grid.ids).clone();
+        if let Some(only) = only {
+            ids.retain(|id| only.contains(id));
+        }
         Ok(Source { columns, rows: SourceRows::Entity { entity: grid.entity, ids } })
     }
 

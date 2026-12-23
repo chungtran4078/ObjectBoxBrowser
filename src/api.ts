@@ -1,0 +1,148 @@
+// Requests to the Rust side. See `Request` in crates/obx-app/src/lib.rs.
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+
+export type Kind = "number" | "bool" | "date" | "datenano" | "text" | "list" | "bytes";
+
+export interface Column {
+  name: string;
+  /** Null for computed columns of a query. */
+  kind: Kind | null;
+  id: boolean;
+}
+
+export interface Entity {
+  name: string;
+  original: string;
+  columns: Column[];
+}
+
+export interface Opened {
+  session: number;
+  path: string;
+  size: number;
+  version: number;
+  label: string;
+  state: unknown;
+  entities: Entity[];
+}
+
+/** A value as crates/obx-app/src/cell.rs writes it. */
+export type Cell =
+  | null
+  | boolean
+  | number
+  | string
+  | { num: string }
+  | { text: string; size: number }
+  | { keys: [string, number | null][]; more: number; size: number }
+  | { items: number; size: number }
+  | { hex: string; size: number };
+
+export type Operator =
+  | "contains"
+  | "equals"
+  | "differs"
+  | "greater"
+  | "less"
+  | "is_null"
+  | "is_not_null";
+
+export interface Finished {
+  rows: number;
+  ms: number;
+  cut: boolean;
+  slow: boolean;
+}
+
+export interface FileEntry {
+  path: string;
+  label: string;
+  pinned: boolean;
+  size: number;
+  openedAt: number;
+  missing: boolean;
+}
+
+export interface QueryEntry {
+  id: number;
+  path: string;
+  sql: string;
+  name: string;
+  starred: boolean;
+  ranAt: number;
+  runs: number;
+  ms: number | null;
+  rows: number | null;
+  error: string | null;
+}
+
+export interface FoundFile {
+  path: string;
+  entities: number;
+  size: number;
+  modified: number;
+}
+
+export interface Folder {
+  path: string;
+  scannedAt: number;
+  result: { found: FoundFile[]; denied: string[]; folders: number; stopped: boolean };
+}
+
+export interface ExportOptions {
+  format: "csv" | "json" | "json_lines";
+  columns: number[] | null;
+  isoDates: boolean;
+  separator: string;
+  header: boolean;
+  bom: boolean;
+  expandJson: boolean;
+}
+
+export interface Failure {
+  message: string;
+  offset?: number;
+  cancelled?: boolean;
+}
+
+export type OnEvent = (event: any) => void;
+export type Request = { cmd: string } & Record<string, unknown>;
+
+export function failure(error: unknown): Failure {
+  if (error && typeof error === "object" && "message" in error) return error as Failure;
+  return { message: String(error) };
+}
+
+/** Runs a request. Rejects with a `Failure`. */
+export async function call<T = null>(request: Request, onEvent?: OnEvent): Promise<T> {
+  if (isTauri()) {
+    const events = new Channel<unknown>();
+    if (onEvent) events.onmessage = onEvent;
+    return invoke<T>("request", { body: JSON.stringify(request), events });
+  }
+  if (import.meta.env.DEV) return callDevServer<T>(request, onEvent);
+  throw { message: "This page only works inside the app." } satisfies Failure;
+}
+
+async function callDevServer<T>(request: Request, onEvent?: OnEvent): Promise<T> {
+  const response = await fetch("/api", { method: "POST", body: JSON.stringify(request) });
+  if (!response.ok || !response.body) throw { message: `Dev server: ${response.status}` };
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (let rest = ""; ; ) {
+    const { done, value } = await reader.read();
+    if (done) throw { message: "Dev server: no answer" };
+    const lines = (rest + value).split("\n");
+    rest = lines.pop() ?? "";
+    for (const line of lines) {
+      const message = JSON.parse(line);
+      if ("ok" in message) return message.ok;
+      if ("error" in message) throw message.error;
+      onEvent?.(message.event);
+    }
+  }
+}
+
+let jobs = 0;
+/** A name for work that can be cancelled. Unique across reloads of the page. */
+export const newJob = () => `${Date.now().toString(36)}-${++jobs}`;
+export const cancel = (job: string) => void call({ cmd: "cancel", job }).catch(() => {});

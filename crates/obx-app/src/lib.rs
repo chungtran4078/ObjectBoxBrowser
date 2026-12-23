@@ -87,6 +87,12 @@ enum Request {
         start: usize,
         end: usize,
     },
+    GridIds {
+        session: u32,
+        job: String,
+        start: usize,
+        end: usize,
+    },
     Record {
         session: u32,
         entity: usize,
@@ -154,6 +160,10 @@ enum Request {
         id: i64,
         change: QueryChange,
     },
+    SaveQuery {
+        path: String,
+        sql: String,
+    },
     ForgetQuery {
         id: i64,
     },
@@ -179,6 +189,19 @@ enum Target {
 
 fn text(path: &Path) -> String {
     path.display().to_string()
+}
+
+/// One spelling per file, so that it appears only once in the history.
+fn real_path(path: &Path) -> Result<PathBuf> {
+    let found = fs::canonicalize(path);
+    let found = found.map_err(|_| Error::new(format!("{} was not found.", path.display())))?;
+    // Windows marks such paths with a prefix that people do not expect.
+    let shown = text(&found);
+    Ok(match (shown.strip_prefix(r"\\?\UNC\"), shown.strip_prefix(r"\\?\")) {
+        (Some(share), _) => PathBuf::from(format!(r"\\{share}")),
+        (_, Some(plain)) => PathBuf::from(plain),
+        _ => found,
+    })
 }
 
 fn id(text: &str) -> Result<i64> {
@@ -220,9 +243,7 @@ impl App {
     }
 
     fn open(&self, path: &Path) -> Result<String> {
-        let path = fs::canonicalize(path)
-            .map(|path| PathBuf::from(text(&path).trim_start_matches(r"\\?\")))
-            .map_err(|_| Error::new(format!("{} was not found.", path.display())))?;
+        let path = real_path(path)?;
         let size = fs::metadata(&path)?.len();
         let session = Session::open(&self.snapshots, &path)?;
         let source = text(&path);
@@ -318,6 +339,9 @@ impl App {
             Request::GridRows { session, job, start, end } => {
                 answer(self.session(session)?.grid_rows(&job, start, end)?)
             }
+            Request::GridIds { session, job, start, end } => {
+                answer(self.session(session)?.grid_ids(&job, start, end)?)
+            }
             Request::Record { session, entity, id: record } => {
                 answer(self.session(session)?.record(entity, id(&record)?)?)
             }
@@ -361,9 +385,12 @@ impl App {
             Request::Files => answer(store().files()?),
             Request::UpdateFile { path, change } => answer(store().update_file(&path, &change)?),
             Request::ForgetFile { path } => answer(store().forget_file(&path)?),
-            Request::MoveFile { path, to } => answer(store().move_file(&path, &text(&to))?),
+            Request::MoveFile { path, to } => {
+                answer(store().move_file(&path, &text(&real_path(&to)?))?)
+            }
             Request::Queries { path, text } => answer(store().queries(path.as_deref(), &text)?),
             Request::UpdateQuery { id, change } => answer(store().update_query(id, &change)?),
+            Request::SaveQuery { path, sql } => answer(store().save_query(&path, &sql)?),
             Request::ForgetQuery { id } => answer(store().forget_query(id)?),
             Request::Clear { what } => answer(store().clear(&what)?),
             Request::Setting { key } => answer(store().setting(&key)?),
