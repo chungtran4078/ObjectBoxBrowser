@@ -11,7 +11,6 @@ export function About(props: { version: string; onClose: () => void }) {
       <img src={logo} alt="" width={96} height={96} />
       <h2>ObjectBox Browser</h2>
       <p className="dim">Version {props.version}</p>
-      <p>View and query ObjectBox database files. Files are never changed.</p>
       <dl>
         <dt>Author</dt>
         <dd>Chung Tran</dd>
@@ -24,7 +23,6 @@ export function About(props: { version: string; onClose: () => void }) {
         <dt>License</dt>
         <dd>MIT</dd>
       </dl>
-      <p className="dim small">Not affiliated with ObjectBox Ltd.</p>
     </Dialog>
   );
 }
