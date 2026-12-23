@@ -13,6 +13,7 @@ use serde_json::value::{RawValue, to_raw_value};
 use serde_json::{Value as Json, json};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -44,6 +45,7 @@ struct Grid {
     job: String,
     entity: usize,
     ids: Mutex<Vec<i64>>,
+    complete: AtomicBool,
 }
 
 struct Tab {
@@ -77,6 +79,9 @@ pub struct Column {
 
 #[derive(Serialize)]
 pub struct Finished {
+    /// The columns of a query. Also sent as an event, before the first rows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub columns: Option<Vec<Column>>,
     pub rows: usize,
     pub ms: f64,
     /// More rows exist than are kept in memory.
@@ -204,7 +209,7 @@ impl Session {
         self.entity(entity)?;
         let (sql, values) =
             filter::query(&self.db.tables()[entity], &self.kinds[entity], filters, sort)?;
-        let grid = Arc::new(Grid { job: id.to_owned(), entity, ids: Mutex::default() });
+        let grid = Arc::new(Grid { job: id.to_owned(), entity, ..Grid::default() });
         let connection = lock(&self.grid_connection);
         job.watch(connection.canceller());
         job.check()?;
@@ -227,7 +232,8 @@ impl Session {
         };
         let rows = job.explain(run())?;
         lock(&grid.ids).shrink_to_fit();
-        Ok(Finished { rows, ms: ms(start), cut: false, slow: false })
+        grid.complete.store(true, Relaxed);
+        Ok(Finished { columns: None, rows, ms: ms(start), cut: false, slow: false })
     }
 
     fn grid(&self, id: &str) -> Result<Arc<Grid>> {
@@ -276,7 +282,7 @@ impl Session {
         let result = Arc::new(Rows { sql: sql.to_owned(), rows: Mutex::default() });
         *lock(&tab.result) = result.clone();
         let start = Instant::now();
-        let run = || -> Result<(usize, bool)> {
+        let run = || -> Result<(Vec<Column>, usize, bool)> {
             let mut statement = connection.prepare(sql)?;
             job.check()?;
             let columns = columns(&statement);
@@ -285,14 +291,15 @@ impl Session {
                 kind: kind.map(kind_name),
                 id: false,
             });
-            emit(json!({ "columns": info.collect::<Vec<_>>() }));
+            let info: Vec<_> = info.collect();
+            emit(json!({ "columns": info }));
             let mut ticker = Ticker { last: None };
             let (mut count, mut bytes) = (0, 0);
             let mut rows = statement.query([])?;
             while let Some(row) = rows.next()? {
                 job.check()?;
                 if count == MAX_ROWS || bytes >= MAX_BYTES {
-                    return Ok((count, true));
+                    return Ok((info, count, true));
                 }
                 let mut cells = Vec::with_capacity(columns.len());
                 for (i, (_, kind)) in columns.iter().enumerate() {
@@ -306,10 +313,11 @@ impl Session {
                     emit(json!({ "rows": count }));
                 }
             }
-            Ok((count, false))
+            Ok((info, count, false))
         };
-        let (rows, cut) = job.explain(run())?;
-        Ok(Finished { rows, ms: ms(start), cut, slow: connection.used_slow_lookup() })
+        let (columns, rows, cut) = job.explain(run())?;
+        let slow = connection.used_slow_lookup();
+        Ok(Finished { columns: Some(columns), rows, ms: ms(start), cut, slow })
     }
 
     fn tab(&self, id: &str) -> Result<Arc<Tab>> {
@@ -339,22 +347,36 @@ impl Session {
 
     /// All values of a result row in full. Runs the query again up to this row.
     pub fn sql_record(&self, tab: &str, index: usize, job: &Job) -> Result<Vec<Json>> {
-        let source =
-            Source { columns: Vec::new(), rows: SourceRows::Query(self.result(tab)?.sql.clone()) };
-        let (mut at, mut found) = (0, Vec::new());
+        let result = self.result(tab)?;
+        let shown = lock(&result.rows).get(index).cloned();
+        let source = Source { columns: Vec::new(), rows: SourceRows::Query(result.sql.clone()) };
+        let (mut at, mut found, mut same) = (0, Vec::new(), false);
         self.read(&source, job, &mut |kinds, values| {
             if at == index {
-                found = values.iter().zip(kinds).map(|(value, kind)| full(*kind, value)).collect();
+                let cells = || values.iter().zip(kinds);
+                let short: Vec<_> = cells().map(|(value, kind)| short(*kind, value)).collect();
+                same = shown.as_ref().is_some_and(|row| {
+                    serde_json::to_string(&short).is_ok_and(|text| text == row.get())
+                });
+                found = cells().map(|(value, kind)| full(*kind, value)).collect();
             }
             at += 1;
             Ok(at <= index)
         })?;
+        if !same {
+            return Err(Error::new("This query returns other rows each time it runs."));
+        }
         Ok(found)
     }
 
     /// The rows of the grid in their order, or only the given ones, with the chosen columns.
     pub fn grid_source(&self, id: &str, only: Option<HashSet<i64>>) -> Result<Source> {
         let grid = self.grid(id)?;
+        if !grid.complete.load(Relaxed) {
+            return Err(Error::new(
+                "The rows are still loading. Try again when they are complete.",
+            ));
+        }
         let names = &self.db.tables()[grid.entity].columns;
         let columns = names.iter().cloned().zip(self.kinds[grid.entity].iter().copied()).collect();
         let mut ids = lock(&grid.ids).clone();

@@ -8,6 +8,7 @@ test("dates keep milliseconds and nanoseconds", () => {
   expect(cellDate("datenano", { num: "1750000000123456789" }, true)).toEqual(["2025-06-15", "15:06:40.123456789"]);
   expect(cellDate("datenano", -1, true)).toEqual(["1969-12-31", "23:59:59.999999999"]);
   expect(cellDate("date", null, true)).toBeNull();
+  for (const other of ["text", 1.5, { num: "NaN" }]) expect(cellDate("datenano", other, true)).toBeNull();
 });
 
 test("local time matches the clock of the computer", () => {

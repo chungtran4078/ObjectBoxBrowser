@@ -40,7 +40,8 @@ export const digits = (cell: Cell): string =>
 
 /** Date and time of a stored value. */
 export function cellDate(kind: Kind | null, cell: Cell, utc: boolean): [string, string] | null {
-  if (cell === null) return null;
+  // Queries can mix other values into a date column.
+  if (cell === null || !/^-?\d+$/.test(digits(cell))) return null;
   if (kind === "date") return dateParts(Number(digits(cell)), utc);
   if (kind !== "datenano") return null;
   const nano = BigInt(digits(cell));

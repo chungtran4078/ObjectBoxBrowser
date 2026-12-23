@@ -51,6 +51,12 @@ export function SqlView(props: {
   const [now, setNow] = useState(0);
   const started = useRef(0);
   const live = useRef<string | null>(null);
+  /** The query that loads the full values of a row. */
+  const recordJob = useRef<string | null>(null);
+  const stopRecord = () => {
+    if (recordJob.current) cancel(recordJob.current);
+    recordJob.current = null;
+  };
 
   const running = result && !result.done && !result.error ? result.job : null;
 
@@ -66,6 +72,7 @@ export function SqlView(props: {
     started.current = performance.now();
     setNow(started.current);
     closeCompletion(view);
+    stopRecord();
     view.dispatch(setDiagnostics(view.state, []));
     setCurrent(null);
     setResult({ job, columns: null, rows: 0, done: null, error: null });
@@ -76,7 +83,7 @@ export function SqlView(props: {
         { cmd: "run_sql", session: file.session, tab: id, job, sql },
         (event: { columns?: Column[]; rows?: number }) => update(event),
       );
-      update({ done, rows: done.rows });
+      update({ done, rows: done.rows, columns: done.columns ?? [] });
     } catch (e) {
       const { message, offset, cancelled } = failure(e);
       update({ error: cancelled ? "Query cancelled." : message });
@@ -114,6 +121,7 @@ export function SqlView(props: {
     return () => {
       view.destroy();
       if (live.current) cancel(live.current);
+      stopRecord();
       void call({ cmd: "close_tab", session: file.session, tab: id }).catch(() => {});
     };
   }, []);
@@ -150,11 +158,13 @@ export function SqlView(props: {
     [props.onShowRecord],
   );
   const load = async (): Promise<Cell[]> => {
+    stopRecord();
     if (current === null) return [];
     const row = known.current.get(current) ?? (await fetchRows(current, current + 1))[0] ?? [];
     // Only shortened values need the query to run again.
     if (row.every(isWhole) && row.every((cell) => typeof cell !== "string" || cell.length < 300)) return row;
-    return call<Cell[]>({ cmd: "sql_record", session: file.session, tab: id, job: `${job}-record`, row: current });
+    recordJob.current = newJob();
+    return call<Cell[]>({ cmd: "sql_record", session: file.session, tab: id, job: recordJob.current, row: current });
   };
   const step = (by: number) => {
     if (current === null || !rows) return;
@@ -162,7 +172,7 @@ export function SqlView(props: {
     setReveal((n) => n + 1);
   };
   const closeRecord = () => {
-    cancel(`${job}-record`);
+    stopRecord();
     setCurrent(null);
   };
 

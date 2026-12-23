@@ -386,7 +386,11 @@ impl App {
             Request::UpdateFile { path, change } => answer(store().update_file(&path, &change)?),
             Request::ForgetFile { path } => answer(store().forget_file(&path)?),
             Request::MoveFile { path, to } => {
-                answer(store().move_file(&path, &text(&real_path(&to)?))?)
+                let to = real_path(&to)?;
+                // A wrong choice must not take the history along.
+                obx_sql::obx_reader::Database::open(&to)?;
+                store().move_file(&path, &text(&to))?;
+                answer(())
             }
             Request::Queries { path, text } => answer(store().queries(path.as_deref(), &text)?),
             Request::UpdateQuery { id, change } => answer(store().update_query(id, &change)?),

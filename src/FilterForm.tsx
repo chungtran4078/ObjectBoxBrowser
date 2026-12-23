@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { Column, Entity, Operator } from "./api";
 import { dateParts } from "./format";
+import { KindIcon } from "./icons";
+import { Select } from "./Select";
 import { conditions, type Filter, needsValue } from "./sql";
 import { Popover } from "./ui";
 
@@ -73,34 +75,26 @@ export function FilterForm(props: {
           apply();
         }}
       >
-        <select className="field" aria-label="Column" value={name} onChange={(e) => change(e.target.value)}>
-          {entity.columns.map((c) => (
-            <option key={c.name}>{c.name}</option>
-          ))}
-        </select>
-        <select
-          className="field"
-          aria-label="Condition"
+        <Select
+          label="Column"
+          value={name}
+          options={entity.columns.map((c) => ({ value: c.name, text: c.name, icon: <KindIcon kind={c.kind} /> }))}
+          onChange={change}
+        />
+        <Select
+          label="Condition"
           value={operator}
-          onChange={(e) => setOperator(e.target.value as Operator)}
-        >
-          {allowed.map((c) => (
-            <option key={c.operator} value={c.operator}>
-              {c.label}
-            </option>
-          ))}
-        </select>
+          options={allowed.map((c) => ({ value: c.operator, text: c.label }))}
+          onChange={setOperator}
+        />
         {needsValue(operator) &&
           (column.kind === "bool" ? (
-            <select
-              className="field"
-              aria-label="Value"
+            <Select
+              label="Value"
               value={value || "true"}
-              onChange={(e) => setValue(e.target.value)}
-            >
-              <option>true</option>
-              <option>false</option>
-            </select>
+              options={["true", "false"].map((text) => ({ value: text, text }))}
+              onChange={setValue}
+            />
           ) : (
             <input
               key={column.kind}

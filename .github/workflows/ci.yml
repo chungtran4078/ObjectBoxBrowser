@@ -20,6 +20,9 @@ jobs:
         os: [macos-latest, ubuntu-22.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - name: Install Linux packages
@@ -32,8 +35,10 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - uses: dtolnay/rust-toolchain@stable
+      # The version in Cargo.toml, so that lints of newer versions do not break the build.
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.93.1
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
       - run: pnpm install --frozen-lockfile
@@ -41,14 +46,20 @@ jobs:
       - run: pnpm build
       - run: cargo fmt --check
         if: runner.os == 'Linux'
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: cargo clippy --all-targets -- -D warnings 2>&1 | tee -a check.log
+      - run: cargo test 2>&1 | tee -a check.log
       - name: Build the app with its self-check
         run: pnpm tauri build --no-bundle --features automation
       - name: Use the app in a real window
         if: runner.os != 'Linux'
-        run: python3 tools/app_check.py target/release/objectbox-browser fixtures/shop.mdb tools/app_check_small.json
-        shell: bash
+        run: python3 tools/app_check.py target/release/objectbox-browser fixtures/shop.mdb tools/app_check_small.json 2>&1 | tee -a check.log
       - name: Use the app in a real window
         if: runner.os == 'Linux'
-        run: xvfb-run -a python3 tools/app_check.py target/release/objectbox-browser fixtures/shop.mdb tools/app_check_small.json
+        run: xvfb-run -a python3 tools/app_check.py target/release/objectbox-browser fixtures/shop.mdb tools/app_check_small.json 2>&1 | tee -a check.log
+      - name: Show the reason on the summary page
+        if: failure()
+        run: |
+          touch check.log
+          reason=$(grep -E '^error|panicked|FAIL|Error' -A 6 check.log | tail -n 60 | cut -c1-300)
+          reason=${reason//'%'/'%25'}
+          echo "::error::${reason//$'\n'/'%0A'}"

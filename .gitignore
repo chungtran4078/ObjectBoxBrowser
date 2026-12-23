@@ -12,3 +12,4 @@
 /data_test/
 *.mdb
 !/fixtures/*.mdb
+.vitest/

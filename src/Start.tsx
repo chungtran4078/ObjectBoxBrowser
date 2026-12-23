@@ -63,8 +63,12 @@ export function Start(props: {
   const locate = async (file: FileEntry) => {
     const to = await chooseFile().catch(report);
     if (!to) return;
-    await change({ cmd: "move_file", path: file.path, to });
-    props.onOpen(to);
+    try {
+      await call({ cmd: "move_file", path: file.path, to });
+      props.onOpen(to);
+    } catch (error) {
+      report(error);
+    }
   };
 
   const files = props.files.filter((file) => matches(file.label, file.path));

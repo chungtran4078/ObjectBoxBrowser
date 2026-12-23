@@ -6,7 +6,7 @@ import { count, displayName, plural, shortPath } from "./format";
 import { HistoryPanel } from "./History";
 import { Icon } from "./icons";
 import type { Target } from "./Palette";
-import { modifier } from "./platform";
+import { isMac, modifier } from "./platform";
 import { SqlView } from "./SqlView";
 import { Button, IconButton, report, Search, toast, useLatest } from "./ui";
 
@@ -211,7 +211,12 @@ export function Workspace(props: {
           <span className="grow cut">Go to entity, file or query</span>
           <kbd>{modifier}K</kbd>
         </button>
-        <Button icon="clock" on={panel === "history"} onClick={actions.toggleHistory}>
+        <Button
+          icon="clock"
+          title={`Query history (${modifier}${isMac ? "Y" : "H"})`}
+          on={panel === "history"}
+          onClick={actions.toggleHistory}
+        >
           History
         </Button>
       </header>

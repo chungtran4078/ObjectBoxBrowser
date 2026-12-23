@@ -49,6 +49,8 @@ export type Operator =
   | "is_not_null";
 
 export interface Finished {
+  /** Only for queries. */
+  columns?: Column[];
   rows: number;
   ms: number;
   cut: boolean;
@@ -116,16 +118,26 @@ export function failure(error: unknown): Failure {
 
 /** Runs a request. Rejects with a `Failure`. */
 export async function call<T = null>(request: Request, onEvent?: OnEvent): Promise<T> {
+  // Tauri may deliver events after the answer, which already has the final state.
+  let settled = false;
+  try {
+    return await send<T>(request, (event) => settled || onEvent?.(event));
+  } finally {
+    settled = true;
+  }
+}
+
+async function send<T>(request: Request, onEvent: OnEvent): Promise<T> {
   if (isTauri()) {
     const events = new Channel<unknown>();
-    if (onEvent) events.onmessage = onEvent;
+    events.onmessage = onEvent;
     return invoke<T>("request", { body: JSON.stringify(request), events });
   }
   if (import.meta.env.DEV) return callDevServer<T>(request, onEvent);
   throw { message: "This page only works inside the app." } satisfies Failure;
 }
 
-async function callDevServer<T>(request: Request, onEvent?: OnEvent): Promise<T> {
+async function callDevServer<T>(request: Request, onEvent: OnEvent): Promise<T> {
   const response = await fetch("/api", { method: "POST", body: JSON.stringify(request) });
   if (!response.ok || !response.body) throw { message: `Dev server: ${response.status}` };
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -138,7 +150,7 @@ async function callDevServer<T>(request: Request, onEvent?: OnEvent): Promise<T>
       const message = JSON.parse(line);
       if ("ok" in message) return message.ok;
       if ("error" in message) throw message.error;
-      onEvent?.(message.event);
+      onEvent(message.event);
     }
   }
 }

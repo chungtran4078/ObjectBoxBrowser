@@ -23,9 +23,8 @@
     await sleep(window.__check?.pause ?? 0);
   };
   const setValue = (element, value) => {
-    const type = element.tagName === "SELECT" ? HTMLSelectElement : HTMLInputElement;
-    Object.getOwnPropertyDescriptor(type.prototype, "value").set.call(element, value);
-    element.dispatchEvent(new Event(element.tagName === "SELECT" ? "change" : "input", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, value);
+    element.dispatchEvent(new Event("input", { bubbles: true }));
   };
   const cells = () => all(".pane:not([data-off]) .row .cell");
   const loaded = () => cells().length > 0 && !one(".pane:not([data-off]) .wait") && cells()[0].innerText;
@@ -96,8 +95,12 @@
     const [filterColumn, filterText] = config.filter ?? [null, "a"];
     await timed(`filter containing ${filterText}`, async () => {
       button("Filter").click();
-      const fields = await until("form", () => all(".pop select").length === 2 && all(".pop select"));
-      if (filterColumn) setValue(fields[0], filterColumn);
+      const column = await until("form", () => one('.pop [aria-label="Column"]'));
+      column.click();
+      const wanted = filterColumn ?? column.innerText.trim();
+      const option = () => all(".options > div").find((o) => o.innerText.trim() === wanted);
+      (await until("column list", option)).click();
+      await until("column chosen", () => !one(".options") && column.innerText.trim() === wanted);
       setValue(await until("value", () => one(".pop input")), filterText);
       await sleep(20);
       button("Add filter").click();
@@ -110,6 +113,14 @@
     await until("editor", () => one(".pane:not([data-off]) .cm-content"));
     for (const [label, sql] of config.queries ?? []) await timed(label, () => run(sql));
 
+    await timed("new tab from quick search", async () => {
+      const before = all(".tab").length;
+      one(".seek").click();
+      setValue(await until("palette", () => one(".pal input")), "new sql");
+      await sleep(50);
+      one(".pal .on").click();
+      await until("new tab", () => all(".tab").length === before + 1);
+    });
     if (config.queries) await timed("history", async () => {
       button("History").click();
       const entries = (await until("entries", () => all(".hist").length)) + " entries";

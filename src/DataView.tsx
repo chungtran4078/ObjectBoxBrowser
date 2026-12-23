@@ -235,7 +235,7 @@ export function DataView(props: {
         <Button icon="cols" onClick={(at) => setAnchor({ at, show: "columns" })}>
           <span className="opt">Columns</span>
         </Button>
-        <Button icon="out" primary disabled={!rows} onClick={() => props.onExport()}>
+        <Button icon="out" primary disabled={!rows || running} onClick={() => props.onExport()}>
           Export
         </Button>
       </div>

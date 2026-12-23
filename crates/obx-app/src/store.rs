@@ -170,15 +170,32 @@ impl Store {
         Ok(())
     }
 
-    /// Moves an entry with its label and queries to the new place of the file.
+    /// Moves an entry with its label and queries to the new place of the file. If that file is
+    /// already known, both entries are merged and what it has takes precedence.
     pub fn move_file(&self, old: &str, new: &str) -> Result<()> {
         if old == new {
             return Ok(());
         }
         let change = self.db.unchecked_transaction()?;
-        change.execute("DELETE FROM files WHERE path = ?", [new])?;
-        change.execute("UPDATE files SET path = ? WHERE path = ?", [new, old])?;
-        change.execute("UPDATE OR REPLACE queries SET path = ? WHERE path = ?", [new, old])?;
+        for sql in [
+            "INSERT INTO files(path, label, pinned, size, opened_at, state)
+                 SELECT ?1, label, pinned, size, opened_at, state FROM files WHERE path = ?2
+             ON CONFLICT DO UPDATE SET
+                 label = iif(label = '', excluded.label, label),
+                 pinned = max(pinned, excluded.pinned),
+                 state = iif(state = 'null', excluded.state, state)",
+            "INSERT INTO queries(path, sql, name, starred, ran_at, runs, ms, rows, error)
+                 SELECT ?1, sql, name, starred, ran_at, runs, ms, rows, error
+                 FROM queries WHERE path = ?2
+             ON CONFLICT DO UPDATE SET
+                 name = iif(name = '', excluded.name, name),
+                 starred = max(starred, excluded.starred),
+                 runs = runs + excluded.runs",
+        ] {
+            change.execute(sql, [new, old])?;
+        }
+        change.execute("DELETE FROM files WHERE path = ?", [old])?;
+        change.execute("DELETE FROM queries WHERE path = ?", [old])?;
         Ok(change.commit()?)
     }
 
@@ -358,6 +375,35 @@ mod tests {
         assert_eq!(store.file_opened("/b", 6).unwrap().1, state);
         assert_eq!(store.queries(Some("/b"), "").unwrap().len(), 1);
         assert_eq!(store.files().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn moving_onto_a_known_file_keeps_both_histories() {
+        let (_dir, store) = store();
+        for path in ["/a", "/b"] {
+            store.file_opened(path, 5).unwrap();
+            store.query_ran(path, "SELECT 1", &OK).unwrap();
+        }
+        store.query_ran("/a", "SELECT 2", &OK).unwrap();
+        let known = FileChange {
+            label: Some("B".into()),
+            pinned: Some(true),
+            state: Some(json!({"b": 1})),
+        };
+        store.update_file("/b", &known).unwrap();
+        let id = store.save_query("/b", "SELECT 1").unwrap();
+        let name = QueryChange { name: Some("Mine".into()), starred: None };
+        store.update_query(id, &name).unwrap();
+
+        store.move_file("/a", "/b").unwrap();
+        let files = store.files().unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!((files[0].label.as_str(), files[0].pinned), ("B", true));
+        assert_eq!(store.file_opened("/b", 5).unwrap().1, json!({"b": 1}));
+        let queries = store.queries(None, "").unwrap();
+        assert_eq!(queries.len(), 2);
+        let kept = queries.iter().find(|q| q.sql == "SELECT 1").unwrap();
+        assert_eq!((kept.name.as_str(), kept.starred, kept.runs), ("Mine", true, 2));
     }
 
     #[test]

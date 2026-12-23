@@ -37,7 +37,7 @@ Drop a file or a folder on the window, or pass it on the command line. Shortcuts
 | Cmd K | Go to an entity, file, saved query or action |
 | Cmd Enter | Run the query, or only the selected part |
 | Cmd T, Cmd W | New SQL tab, close tab |
-| Cmd Y | Query history |
+| Cmd Y, Ctrl H | Query history |
 | Cmd E | Export |
 | Cmd R | Load the file again |
 

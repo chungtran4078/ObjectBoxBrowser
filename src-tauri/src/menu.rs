@@ -35,7 +35,11 @@ fn build(app: &App) -> tauri::Result<Menu<Wry>> {
         .build()?;
     let view = SubmenuBuilder::new(app, "View")
         .item(&item("palette", "Go to…", Some("K"))?)
-        .item(&item("history", "Query History", Some("Y"))?)
+        .item(&item(
+            "history",
+            "Query History",
+            Some(if cfg!(target_os = "macos") { "Y" } else { "H" }),
+        )?)
         .build()?;
     let help = SubmenuBuilder::new(app, "Help").item(&item(
         "repository",

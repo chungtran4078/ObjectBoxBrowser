@@ -47,7 +47,7 @@ interface Props {
 
 /** Loads pages of rows as they come into view. */
 function useRows(source: string, total: number, fetchRows: Props["fetchRows"]) {
-  const [, redraw] = useState(0);
+  const [loads, redraw] = useState(0);
   const cache = useRef({ source, pages: new Map<number, Row[]>(), loading: new Set<number>() });
   const fetch = useLatest(fetchRows);
   if (cache.current.source !== source) {
@@ -88,7 +88,7 @@ function useRows(source: string, total: number, fetchRows: Props["fetchRows"]) {
   );
   const row = (index: number): Row | undefined =>
     cache.current.pages.get(Math.floor(index / PAGE))?.[index % PAGE];
-  return { row, load };
+  return { row, load, loads };
 }
 
 /**
@@ -102,7 +102,7 @@ export function Grid(props: Props) {
   const [height, setHeight] = useState(0);
   /** Position in the full list of rows, in pixels. */
   const [top, setTop] = useState(0);
-  const { row, load } = useRows(source, total, props.fetchRows);
+  const { row, load, loads } = useRows(source, total, props.fetchRows);
 
   const view = Math.max(0, height - HEAD);
   const maxTop = Math.max(0, total * ROW - view);
@@ -126,7 +126,8 @@ export function Grid(props: Props) {
 
   useEffect(() => {
     if (total > 0 && last >= first) load(first, last);
-  }, [first, last, total, load]);
+    // Also after each load: more rows may have been found since it started.
+  }, [first, last, total, load, loads]);
 
   const wheel = useLatest((e: WheelEvent) => {
     if (e.ctrlKey || e.shiftKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;

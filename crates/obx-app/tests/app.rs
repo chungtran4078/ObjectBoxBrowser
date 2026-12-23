@@ -214,8 +214,10 @@ fn runs_sql_and_remembers_it() {
     let sql = "SELECT i.createdAt, c.name, count(*) AS n, i.payload FROM Invoice i
         JOIN Customer c ON c.uuid = i.customerUuid GROUP BY i.id ORDER BY i.id";
     let (done, events) = run(sql);
-    let total = done.unwrap()["rows"].as_u64().unwrap() as usize;
+    let done = done.unwrap();
+    let total = done["rows"].as_u64().unwrap() as usize;
     assert!(total > 1000);
+    assert_eq!(done["columns"], events[0]["columns"]);
     let kinds: Vec<_> =
         events[0]["columns"].as_array().unwrap().iter().map(|c| &c["kind"]).collect();
     assert_eq!(kinds, [&json!("date"), &json!("text"), &Value::Null, &json!("text")]);
@@ -226,6 +228,13 @@ fn runs_sql_and_remembers_it() {
         "row": total - 1}));
     assert_eq!(full[0], rows[1][0]);
     assert!(full[3].as_str().unwrap().starts_with("{\"no\""));
+
+    let random = "SELECT random(), payload || random() FROM Invoice WHERE id = 1";
+    run(random).0.unwrap();
+    let other = client
+        .fail(json!({"cmd": "sql_record", "session": session, "tab": "t", "job": "r",
+        "row": 0}));
+    assert_eq!(other["message"], "This query returns other rows each time it runs.");
 
     let error = run("SELECT 'ệ😀', nope FROM Customer").0.unwrap_err();
     assert_eq!(error["message"], "no such column: nope");
@@ -240,7 +249,7 @@ fn runs_sql_and_remembers_it() {
 
     let path = fs::canonicalize(path).unwrap();
     let entries = client.call(json!({"cmd": "queries", "path": path, "text": ""}));
-    assert_eq!(entries.as_array().unwrap().len(), 4);
+    assert_eq!(entries.as_array().unwrap().len(), 5);
     assert_eq!(entries[2]["error"], "no such column: nope");
     run(sql).0.unwrap();
     let entries = client.call(json!({"cmd": "queries", "path": null, "text": "JOIN customer"}));
@@ -375,6 +384,26 @@ fn failed_exports_leave_nothing_behind() {
 }
 
 #[test]
+fn never_exports_a_part_of_the_rows() {
+    let client = Client::new();
+    let (opened, _) = client.open("shop.mdb");
+    let export = json!({"cmd": "export", "session": opened["session"], "job": "e",
+        "from": {"grid": "g"}, "options": options(json!({})), "target": "text"});
+    let during = Mutex::new(Vec::new());
+    let grid = json!({"cmd": "open_grid", "session": opened["session"], "job": "g",
+        "entity": position(&opened, "Invoice")});
+    // The event arrives while the rows are still being collected.
+    let result = client.app.call(&grid.to_string(), &|_| {
+        during.lock().unwrap().push(client.fail(export.clone()));
+    });
+    assert!(result.is_ok());
+    let during = during.into_inner().unwrap();
+    assert!(!during.is_empty());
+    assert!(during[0]["message"].as_str().unwrap().contains("still loading"));
+    assert_eq!(client.call(export).as_str().unwrap().lines().count(), 3001);
+}
+
+#[test]
 fn scans_folders() {
     let client = Client::new();
     let root = client.dir.path().join("dumps");
@@ -414,5 +443,7 @@ fn explains_files_that_cannot_be_opened() {
     fs::write(&path, "just text ".repeat(3000)).unwrap();
     let error = client.fail(json!({"cmd": "open", "path": path}));
     assert!(error["message"].as_str().unwrap().to_lowercase().contains("not an"), "{error}");
+    let locate = json!({"cmd": "move_file", "path": "/gone/data.mdb", "to": path});
+    assert_eq!(client.fail(locate)["message"], error["message"]);
     assert_eq!(client.call(json!({"cmd": "files"})), json!([]));
 }

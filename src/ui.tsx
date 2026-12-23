@@ -123,7 +123,7 @@ export function Popover(props: { at: HTMLElement; onClose: () => void; label: st
     const resized = new ResizeObserver(place);
     resized.observe(panel);
     if (!panel.contains(document.activeElement)) {
-      panel.querySelector<HTMLElement>("input, select, button")?.focus({ preventScroll: true });
+      panel.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
     }
     return () => resized.disconnect();
   }, [props.at]);

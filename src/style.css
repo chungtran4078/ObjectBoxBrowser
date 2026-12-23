@@ -67,8 +67,7 @@ body {
   flex-direction: column;
 }
 button,
-input,
-select {
+input {
   font: inherit;
   color: inherit;
 }
@@ -188,10 +187,56 @@ input[type="checkbox"] {
   -webkit-appearance: none;
   appearance: none;
 }
-select.field {
-  -webkit-appearance: auto;
-  appearance: auto;
-  padding: 0 7px;
+.select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px 0 11px;
+}
+.select:hover {
+  background: var(--line);
+}
+.select.open {
+  border-color: var(--num);
+  background: var(--card);
+}
+.select > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--dim);
+}
+.options {
+  position: fixed;
+  z-index: 32;
+  overflow: auto;
+  padding: 5px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--pop);
+}
+.options > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 29px;
+  padding: 0 8px;
+  border-radius: 7px;
+}
+.options > .on {
+  background: var(--soft);
+  color: var(--strong);
+}
+.options > div > svg {
+  width: 14px;
+  height: 14px;
+}
+.select .kind svg,
+.options .kind svg {
+  width: 14px;
+  height: 14px;
+}
+.veil.over {
+  z-index: 31;
 }
 .field:focus {
   outline: 0;

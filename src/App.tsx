@@ -22,7 +22,8 @@ import { Workspace, type WorkspaceActions } from "./Workspace";
 const NAME = "ObjectBox Browser";
 const SHORTCUTS: Record<string, string> = {
   k: "palette",
-  y: "history",
+  // Ctrl+Y repeats an edit outside of macOS.
+  [isMac ? "y" : "h"]: "history",
   e: "export",
   o: "open",
   r: "reload",
@@ -77,11 +78,16 @@ export function App() {
       reload();
     });
   };
+  const shown = useLatest(file);
   const refresh = async () => {
     if (!file || opening) return;
     setOpening(file.path);
     try {
       const next = await call<Opened>({ cmd: "refresh", session: file.session });
+      if (shown.current?.session !== file.session) {
+        // The user left the file in the meantime.
+        return void call({ cmd: "close", session: next.session }).catch(() => {});
+      }
       setFile(next);
       toast(next.version === file.version ? "Nothing changed since the last load." : "Reloaded");
     } catch (error) {
@@ -108,6 +114,7 @@ export function App() {
   });
   const startExport = (format?: "csv" | "json") => {
     const source = exportSource.current?.();
+    if (source?.running) return toast("The rows are still loading. Try again when they are complete.");
     if (!source?.rows) return toast("There are no rows to export here.");
     if (format) changeChoices({ ...choices, format });
     setDialog({ source });
@@ -140,7 +147,7 @@ export function App() {
       icon,
       text,
       hint: "Action",
-      run: () => act.current(id),
+      run: () => perform.current(id),
     });
     setDialog({
       targets: [
@@ -185,11 +192,16 @@ export function App() {
     const now = performance.now();
     if (last.current.id === id && now - last.current.at < 200) return;
     last.current = { id, at: now };
-    if (id === "about") return setDialog("about");
-    if (id === "repository") return void openRepository().catch(report);
-    // A dialog blocks the rest.
-    if (dialog) return;
+    // An open dialog blocks everything that needs the window behind it.
+    if (dialog && id !== "about" && id !== "repository") return;
+    perform.current(id);
+  });
+  const perform = useLatest((id: string) => {
     switch (id) {
+      case "about":
+        return setDialog("about");
+      case "repository":
+        return void openRepository().catch(report);
       case "palette":
         return void openPalette();
       case "history":
