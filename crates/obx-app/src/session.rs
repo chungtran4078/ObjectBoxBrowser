@@ -175,16 +175,20 @@ impl Session {
         records.seek(i64::MIN).and_then(|()| records.id()).is_ok_and(|id| id.is_none())
     }
 
-    /// Emits the record count of each entity. Damaged ones get an error instead.
-    pub fn count(&self, emit: Emit, job: &Job) -> Result<()> {
+    /// The record count of each entity, emitted on the way and returned together, because the
+    /// interface ignores events that arrive after the answer. Damaged ones get an error instead.
+    pub fn count(&self, emit: Emit, job: &Job) -> Result<Vec<Json>> {
+        let mut counts = Vec::new();
         for (index, entity) in self.db.database().entities().iter().enumerate() {
             job.check()?;
-            match self.db.database().count(entity) {
-                Ok(count) => emit(json!({ "entity": index, "count": count })),
-                Err(error) => emit(json!({ "entity": index, "error": error.to_string() })),
-            }
+            let found = match self.db.database().count(entity) {
+                Ok(count) => json!({ "entity": index, "count": count }),
+                Err(error) => json!({ "entity": index, "error": error.to_string() }),
+            };
+            emit(found.clone());
+            counts.push(found);
         }
-        Ok(())
+        Ok(counts)
     }
 
     fn entity(&self, index: usize) -> Result<&Entity> {

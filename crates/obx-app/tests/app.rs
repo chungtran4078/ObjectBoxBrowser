@@ -88,7 +88,7 @@ fn opens_counts_and_closes() {
     assert_eq!(empty, [true, true, false, false, true]);
     let session = &opened["session"];
     let (done, events) = client.events(json!({"cmd": "count", "session": session, "job": "c"}));
-    done.unwrap();
+    assert_eq!(done.unwrap(), json!(events));
     let counts: Vec<_> = events.iter().map(|e| e["count"].as_u64().unwrap()).collect();
     assert_eq!(counts, [0, 0, 200, 3000, 0]);
 

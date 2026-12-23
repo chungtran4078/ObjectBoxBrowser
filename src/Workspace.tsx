@@ -78,9 +78,10 @@ export function Workspace(props: {
     let live = true;
     const show = () => live && setKnown(new Map(all));
     const timer = setInterval(show, 60);
-    call({ cmd: "count", session: file.session, job }, (e: { entity: number; count?: number; error?: string }) =>
-      all.set(e.entity, e.count ?? translateError(e.error ?? "")),
-    )
+    type Found = { entity: number; count?: number; error?: string };
+    const add = (found: Found) => all.set(found.entity, found.count ?? translateError(found.error ?? ""));
+    call<Found[]>({ cmd: "count", session: file.session, job }, add)
+      .then((found) => found.forEach(add))
       .catch((error) => failure(error).cancelled || report(error))
       .finally(() => {
         clearInterval(timer);

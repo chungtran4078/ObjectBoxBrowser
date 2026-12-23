@@ -48,7 +48,7 @@ A new request needs: a variant in `Request`, its arm in `App::call`, a test in `
 - **The ID property** is not always called `id`. Use `Property::is_id` or `rowid`.
 - **Record keys** have two forms, for IDs below and from 2^32 on. `fixtures/` covers both.
 - **The grid** draws only visible rows and scrolls them itself. An element as high as all rows makes WebKit use over 1 GB of memory.
-- **Slow work** takes a job name and must stay cancellable. Events of a job can arrive late, so `call()` drops those after the answer.
+- **Slow work** takes a job name and must stay cancellable. Events of a job can arrive late, so `call()` drops those after the answer. The answer must therefore contain the complete result.
 - **Versions:** the minor versions of the Tauri packages in `package.json` and `Cargo.lock` must match, and `react` must equal `react-dom`. `tauri-plugin-dialog` and `tauri-plugin-fs` are held back because later versions need Rust 1.94.
 - **Icons** in `src-tauri/icons` come from `assets/logo/icons`. Do not run `tauri icon`, it would overwrite them.
 - **Windows paths:** `fs::canonicalize` adds the prefix `\\?\`. Use the path that the app returns.
