@@ -1,9 +1,11 @@
-<img src="assets/logo/app-icon.svg" width="88" align="left" alt="">
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/readme-dark.svg">
+    <img src="assets/logo/readme-light.svg" width="520" alt="ObjectBox Browser">
+  </picture>
+</p>
 
-# ObjectBox Browser
-
-View and query ObjectBox database files on macOS, Windows and Linux.
-<br clear="left">
+<p align="center">View and query ObjectBox database files on macOS, Windows and Linux.</p>
 
 ![The records of an entity with one record open](docs/screenshot.jpg)
 

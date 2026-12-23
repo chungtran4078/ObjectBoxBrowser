@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # These cannot break the app.
+    paths-ignore: ["**.md", "docs/**", "assets/logo/readme-*"]
   pull_request:
 
 permissions:
