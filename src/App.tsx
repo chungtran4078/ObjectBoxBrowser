@@ -3,6 +3,7 @@ import { About } from "./About";
 import { call, type FileEntry, type Folder, type Opened, type QueryEntry } from "./api";
 import type { Layout } from "./DataView";
 import { DEFAULTS, type ExportChoices, ExportDialog, type ExportSource } from "./ExportDialog";
+import { Flag } from "./Flag";
 import { displayName } from "./format";
 import { CODES, isLanguage, LANGUAGES, type Language, LanguageContext, setLanguage, t } from "./i18n";
 import { translateError } from "./i18n/errors";
@@ -223,7 +224,7 @@ export function App() {
           run: () => changeTheme(id),
         })),
         ...CODES.filter((code) => code !== language).map((code): Target => ({
-          icon: "globe",
+          icon: <Flag language={code} />,
           text: LANGUAGES[code].name,
           hint: t.language,
           // So that the word for language finds them, in any language.

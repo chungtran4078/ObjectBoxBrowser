@@ -1,3 +1,4 @@
+import { Flag } from "./Flag";
 import { CODES, LANGUAGES, type Language, language, t } from "./i18n";
 import { Icon } from "./icons";
 import { modifier } from "./platform";
@@ -30,7 +31,7 @@ export function Settings(props: {
         <Select
           label={t.language}
           value={language}
-          options={CODES.map((code) => ({ value: code, text: LANGUAGES[code].name, icon: <Icon name="globe" /> }))}
+          options={CODES.map((code) => ({ value: code, text: LANGUAGES[code].name, icon: <Flag language={code} /> }))}
           onChange={props.onLanguage}
         />
         <span className="dim">{t.appearance}</span>

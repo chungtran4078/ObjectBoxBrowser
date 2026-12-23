@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { t } from "./i18n";
 import { Icon, type IconName } from "./icons";
 import { composing, Dialog } from "./ui";
 
 export interface Target {
-  icon: IconName;
+  icon: IconName | ReactElement;
   text: string;
   hint: string;
   /** Also searched, but not shown. */
@@ -84,7 +84,7 @@ export function Palette(props: { targets: Target[]; onClose: () => void }) {
             key={`${target.hint}/${target.text}/${i}`}
             onClick={() => run(target)}
           >
-            <Icon name={target.icon} />
+            {typeof target.icon === "string" ? <Icon name={target.icon} /> : target.icon}
             <span className="grow cut">{target.text}</span>
             <span className="dim">{target.hint}</span>
           </button>
