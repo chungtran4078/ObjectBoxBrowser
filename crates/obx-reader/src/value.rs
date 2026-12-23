@@ -3,6 +3,7 @@ use crate::Result;
 use crate::flat::Table;
 use crate::schema::{Property, PropertyType};
 use serde::Serialize;
+use std::borrow::Cow;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value<'a> {
@@ -70,6 +71,44 @@ pub fn decode<'a>(property: &Property, record: &'a [u8]) -> Result<Value<'a>> {
         Unknown(_) => None,
     };
     Ok(value.unwrap_or(Value::Null))
+}
+
+/// One property as it is stored, to be copied into another record.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Field<'a> {
+    Absent,
+    /// 1, 2, 4 or 8 bytes.
+    Scalar(Cow<'a, [u8]>),
+    /// The bytes and the width of an element.
+    Vector(Cow<'a, [u8]>, usize),
+    Text(Cow<'a, [u8]>),
+    Texts(Vec<Cow<'a, [u8]>>),
+}
+
+/// Reads a property without interpreting it. None if its type is unknown.
+pub fn field<'a>(property: &Property, record: &'a [u8]) -> Result<Option<Field<'a>>> {
+    use PropertyType::*;
+    let table = Table::root(record)?;
+    let slot = property.slot;
+    let scalar = |width| Ok(table.raw(slot, width)?.map(|b| Field::Scalar(b.into())));
+    let vector = |width| Ok(table.bytes(slot, width)?.map(|b| Field::Vector(b.into(), width)));
+    let found = match property.kind {
+        Bool | Byte => scalar(1),
+        Short | Char => scalar(2),
+        Int | Float => scalar(4),
+        Long | Double | Date | DateNano | Relation => scalar(8),
+        BoolVector | ByteVector | Flex => vector(1),
+        ShortVector | CharVector => vector(2),
+        IntVector | FloatVector => vector(4),
+        LongVector | DoubleVector | DateVector | DateNanoVector => vector(8),
+        String => Ok(table.bytes(slot, 1)?.map(|b| Field::Text(b.into()))),
+        StringVector => {
+            let texts = table.strings(slot)?;
+            Ok(texts.map(|all| Field::Texts(all.into_iter().map(Cow::from).collect())))
+        }
+        Unknown(_) => return Ok(None),
+    };
+    found.map(|field| Some(field.unwrap_or(Field::Absent)))
 }
 
 fn json<T: Serialize>(items: &[T]) -> Value<'static> {

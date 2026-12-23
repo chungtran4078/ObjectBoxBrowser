@@ -1,17 +1,19 @@
 """Generate the test databases in fixtures/ with the official ObjectBox library.
 
 Each <name>.mdb gets a <name>.json with the expected rows, in property order.
+Names as arguments, such as `edit`, generate only these databases.
 """
 
 import json
 import random
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
 import numpy as np
 import objectbox.model.properties as p
-from objectbox import Entity, Store
+from objectbox import Entity, Store, SyncEntity
 
 OUT = Path(__file__).resolve().parent.parent / "fixtures"
 WIDE_IDS = (1, 2, 2**31 + 5, 2**32 - 1, 2**32, 2**32 + 7, 2**40 + 1)
@@ -71,9 +73,43 @@ class Empty:
     name = p.String()
 
 
-def open_store(directory):
+# The entities for tests that change records. A model of their own keeps them out of the other files.
+@Entity(model="edit")
+class Team:
+    id = p.Id()
+    name = p.String()
+
+
+@Entity(model="edit")
+class Person:
+    id = p.Id()
+    email = p.String(unique=p.Unique())
+    name = p.String(index=p.Index())
+    age = p.Int32(index=p.Index())
+    born = p.Date(py_type=int)
+    team = p.Relation(Team)
+    photo = p.Bytes()
+    place = p.Float32Vector(index=p.HnswIndex(dimensions=2))
+
+
+@Entity(model="edit")
+class Device:
+    id = p.Id(assignable=True)
+    # Saving a second record with the same serial number deletes the first one.
+    serial = p.String(unique=p.Unique(on_conflict=p.ConflictStrategy.REPLACE))
+    note = p.String()
+
+
+@SyncEntity()
+@Entity(model="edit")
+class Ticket:
+    id = p.Id()
+    title = p.String()
+
+
+def open_store(directory, model="default"):
     # Without this, the library writes its model file next to this script.
-    return Store(directory=directory, model_json_file=str(Path(directory) / "model.json"))
+    return Store(model=model, directory=directory, model_json_file=str(Path(directory) / "model.json"))
 
 
 def save(name, store, directory, rows):
@@ -131,9 +167,30 @@ def make_shop(directory):
     save("shop", store, directory, {"Customer": customers, "Invoice": invoices, "Empty": []})
 
 
+def make_edit(directory):
+    store = open_store(directory, "edit")
+    teams = [[1, "Red"], [2, "Blue"]]
+    store.box(Team).put([Team(name=name) for _, name in teams])
+    people = []
+    for i in range(20):
+        people.append([
+            i + 1, f"p{i + 1}@example.com", f"Person {i % 5}", 20 + i % 7, 1750000000000 + i,
+            i % 3, [i, 255], [i / 2, 1.5],
+        ])
+    store.box(Person).put([
+        Person(email=e, name=n, age=a, born=b, team=t, photo=bytes(x), place=np.array(v, np.float32))
+        for _, e, n, a, b, t, x, v in people
+    ])
+    devices = [[1, "A1", "first"], [2, "B2", None]]
+    store.box(Device).put([Device(serial=s, note=n) for _, s, n in devices])
+    rows = {"Team": teams, "Person": people, "Device": devices, "Ticket": []}
+    save("edit", store, directory, rows)
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    for make in (make_types, make_shop):
+    makers = {"types": make_types, "shop": make_shop, "edit": make_edit}
+    for make in [makers[name] for name in sys.argv[1:] or makers]:
         with tempfile.TemporaryDirectory() as directory:
             make(directory)
     print(*sorted(f"{f.name} {f.stat().st_size}" for f in OUT.iterdir()), sep="\n")

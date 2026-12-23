@@ -10,7 +10,7 @@ mod value;
 pub use error::{Error, Result};
 pub use records::Records;
 pub use schema::{Entity, Property, PropertyType};
-pub use value::{Value, decode};
+pub use value::{Field, Value, decode, field};
 
 use std::path::Path;
 
@@ -33,6 +33,13 @@ impl Database {
 
     pub fn records(&self, entity: &Entity) -> Records<'_> {
         Records::new(self.env.cursor(), entity.id)
+    }
+
+    /// The stored bytes of one record.
+    pub fn record(&self, entity: &Entity, id: i64) -> Result<Option<&[u8]>> {
+        let mut records = self.records(entity);
+        records.seek(id)?;
+        if records.id()? == Some(id) { records.data().map(Some) } else { Ok(None) }
     }
 
     /// Counts records by walking their keys. Record contents are not read.

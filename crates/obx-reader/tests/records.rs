@@ -27,7 +27,7 @@ fn to_json(value: Value, expected: &Json) -> Json {
 
 #[test]
 fn decodes_every_value_written_by_objectbox() {
-    for name in ["types", "shop"] {
+    for name in ["types", "shop", "edit"] {
         let db = Database::open(fixture(&format!("{name}.mdb"))).unwrap();
         let text = std::fs::read_to_string(fixture(&format!("{name}.json"))).unwrap();
         let expected: serde_json::Map<String, Json> = serde_json::from_str(&text).unwrap();
