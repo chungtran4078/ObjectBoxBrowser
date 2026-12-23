@@ -49,6 +49,25 @@ jobs:
       - run: cargo fmt --check
         if: runner.os == 'Linux'
       - run: cargo clippy --all-targets -- -D warnings 2>&1 | tee -a check.log
+      # Only for the tests. It must not become part of anything that is published.
+      - name: Download the ObjectBox library
+        run: |
+          case "$RUNNER_OS" in
+            macOS) file=objectbox-macos-universal.zip; library=libobjectbox.dylib
+              sum=680c598573ede04b9762565d48d4e161ad286f786f159abb8da89353bfa1d0bc ;;
+            Linux) file=objectbox-linux-x64.tar.gz; library=libobjectbox.so
+              sum=6dbb5450c36dd11ee9074f16ecc61e79b45ff43c2082934601f3166b39c8a613 ;;
+            Windows) file=objectbox-windows-x64.zip; library=objectbox.dll
+              sum=57d7db013bbb46efe415307c9f3baf7564bdc40818ee1f1c42046f4241403d63 ;;
+          esac
+          mkdir -p "$RUNNER_TEMP/objectbox" && cd "$RUNNER_TEMP/objectbox"
+          curl -fsSL --retry 3 -O "https://github.com/objectbox/objectbox-c/releases/download/v5.3.2/$file"
+          echo "$sum  $file" | shasum -a 256 -c -
+          case "$file" in *.zip) unzip -q "$file" ;; *) tar -xzf "$file" ;; esac
+          path=$(find "$PWD" -name "$library" -type f | head -n 1)
+          test -n "$path"
+          if [ "$RUNNER_OS" = Windows ]; then path=$(cygpath -w "$path"); fi
+          echo "OBX_LIBRARY=$path" >> "$GITHUB_ENV"
       - run: cargo test 2>&1 | tee -a check.log
       - name: Build the app with its self-check
         run: pnpm tauri build --no-bundle --features automation

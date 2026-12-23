@@ -72,7 +72,7 @@ export function ReviewDialog(props: {
 
   useEffect(() => () => void (running.current && cancel(running.current)), []);
 
-  const apply = async (force: boolean) => {
+  const apply = async () => {
     let path: string | null = null;
     if (target === "copy") {
       path = await chooseTarget("data-edited.mdb").catch(() => null);
@@ -91,7 +91,8 @@ export function ReviewDialog(props: {
           job,
           changes: toRequest(edits, file),
           target: path ? { copy: path } : "this",
-          force,
+          // Not offered before it was tried with a real app, see 6.3 in the design of editing.
+          force: false,
         },
         (event: { done: number }) => setWork({ job, done: event.done }),
       );
@@ -203,18 +204,14 @@ export function ReviewDialog(props: {
                 {t.reloadFile}
               </Button>
             )}
-            {user ? (
-              <Button onClick={() => void apply(true)}>{t.applyAnyway}</Button>
-            ) : (
-              <Button
-                primary={!deleted}
-                danger={deleted > 0}
-                disabled={loading || !!failed || problems > 0 || conflicts.size > 0}
-                onClick={() => void apply(false)}
-              >
-                {t.applyChanges(edits.length)}
-              </Button>
-            )}
+            <Button
+              primary={!deleted}
+              danger={deleted > 0}
+              disabled={loading || !!failed || problems > 0 || conflicts.size > 0}
+              onClick={() => void apply()}
+            >
+              {t.applyChanges(edits.length)}
+            </Button>
           </>
         )}
       </footer>

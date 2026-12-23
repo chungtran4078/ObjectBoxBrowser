@@ -2,7 +2,7 @@
 
 - Date: 2026-12-24
 - Author: Chung Tran <chungtran4078@gmail.com>
-- Status: Draft, waiting for review
+- Status: Approved. Built for v0.1.1, with the differences in section 14
 - Extends: [ObjectBox Browser: Design](2026-12-24-objectbox-browser-design.md)
 
 ## 1. Goal
@@ -69,7 +69,7 @@ The user points the app to a library on their computer:
 2. A dialog shows the path that was found, or asks for one, and links to the ObjectBox download page. Loading a library runs its code, so nothing is loaded before the user confirms.
 3. The path is stored in the settings. If the file is missing later, the dialog appears again.
 
-The version must be 5.x. Other versions are refused with a message until section 10 has been repeated for them. Libraries with Sync are accepted, but synced entities stay read-only.
+The version must be 4.x or 5.x. The automated tests of section 10 pass with 4.0.2 and 5.3.2. Other versions are refused with a message. Libraries with Sync are accepted, but synced entities stay read-only.
 
 If ObjectBox gives written permission, the library can be included later. Only this section would change.
 
@@ -103,17 +103,17 @@ Viewing does not depend on `obx-writer`. The library is loaded only when changes
 | `library`, `set_library` | Path, version and state of the library |
 | `check_changes` | Check a change set and return problems, warnings and old and new values. Writes nothing. |
 | `apply_changes` | Run section 6, with progress events |
-| `backups`, `restore_backup`, `delete_backups` | Section 7 |
+| `backups`, `restore_backup`, `delete_backup`, `delete_backups` | Section 7 |
 
 A change set is a list of:
 
 ```json
-{ "entity": 3, "op": "update", "id": "42", "set": { "5": "new text", "7": null } }
-{ "entity": 3, "op": "insert", "key": "n1", "id": null, "set": { "5": "text" } }
-{ "entity": 3, "op": "delete", "id": "43" }
+{ "key": "c1", "entity": 3, "action": "update", "id": "42", "set": [[5, "new text"], [7, null]] }
+{ "key": "c2", "entity": 3, "action": "insert", "id": null, "from": "42", "set": [[5, "text"]] }
+{ "key": "c3", "entity": 3, "action": "delete", "id": "43", "set": [] }
 ```
 
-Keys in `set` are column positions. Values are always text or `null`, and Rust parses them by property type, so large integers never pass through a JavaScript number. A change set holds at most 10,000 changes.
+`set` has pairs of a column position and a value. `from` names the record that a new one is a copy of. The interface turns dates into numbers, because it knows the time zone that is shown. Values are always text or `null`, and Rust parses them by property type, so large integers never pass through a JavaScript number. A change set holds at most 10,000 changes.
 
 ## 5. What can be edited
 
@@ -298,3 +298,20 @@ Restoring a backup replaces the whole file and does not use the library. It is t
 | The library crashes and takes the app down | The transaction protects the file. Move the writer to its own process if it happens in practice. |
 | Users edit a file while their app overwrites it | Warning, conflict check, backup |
 | Backups fill the disk | 5 per file, size shown in Settings. On macOS, clones share space with the original. |
+
+## 14. State of v0.1.1
+
+**Tested:** the automated tests of section 10 and `tools/app_check.py` in the real window, on macOS with ObjectBox 4.0.2 and 5.3.2.
+
+**Not tested yet:** the tests by hand 1 to 4 of section 10. CI runs the automated tests on Windows and Linux.
+
+**Different from the design**
+
+| Section | Built |
+|---|---|
+| 6.3 | A file that another program has open is not written to, because the condition for release is not met: there was no iOS Simulator to test with. The user can close the program or write to a copy. The request keeps `force`, so only `src/Review.tsx` changes once the test has passed. |
+| 6.1 | After applying, the grid stays where it was. The first changed record is not selected. |
+| 7 | All backups are in one list in the settings, not in the menu of each file. |
+| 8 | Long text and JSON are edited in a larger field at the cell, not in the record panel. |
+| 8 | Loading the file again keeps the pending changes, so it does not ask. |
+| 8 | Closing the window and "Quit" in the menu ask first. "Quit" in the Dock and logging out do not. |

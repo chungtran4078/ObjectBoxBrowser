@@ -199,14 +199,12 @@ export const en = {
   aCopy: "A copy",
   backupNote: "The file is backed up first. Backups are in the settings.",
   applyChanges: (n: number) => `Apply ${plural(n, "change")}`,
-  applyAnyway: "Write anyway",
   applied: (n: number) => `Applied ${plural(n, "change")}`,
   savedCopy: (file: string) => `Saved ${file}`,
   openCopy: "Open copy",
   anotherProgram: "Another program",
   inUse: (program: string) => `${program} has this file open.`,
-  inUseHint:
-    "It sees the changes when it reads the data again, and it may overwrite them. It is safer to close it first.",
+  inUseHint: "Close it and apply the changes again, or write them to a copy.",
   closeItFirst: "Close it first.",
   conflict: "This record is different in the file by now.",
   conflicts: (n: number) =>

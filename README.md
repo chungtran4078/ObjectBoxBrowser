@@ -5,17 +5,18 @@
   </picture>
 </p>
 
-<p align="center">View and query ObjectBox database files on macOS, Windows and Linux.</p>
+<p align="center">View, query and edit ObjectBox database files on macOS, Windows and Linux.</p>
 
 ![The records of an entity with one record open](docs/screenshot.jpg)
 
-Open a `data.mdb` file and look at the data. No Docker, no ObjectBox library, no generated model and no running app are needed. Files are opened read-only, from a private copy, so the original never changes.
+Open a `data.mdb` file and look at the data. No Docker, no generated model and no running app are needed. Files are opened read-only, from a private copy, so the original does not change unless you switch on editing.
 
 ## Features
 
 - **Browse:** entities with record counts, filters, sorting, and a panel that shows a record with its JSON formatted.
 - **SQL:** read-only SQLite syntax with joins across entities, completion and cancellation.
 - **History:** opened files and executed queries, with labels, saved queries and search. Reopening a file restores your tabs and filters.
+- **Editing:** add, change and delete records. Changes are reviewed first, and the file is backed up. See [edit records](#edit-records).
 - **Folder scan:** finds every ObjectBox database below a folder.
 - **Export:** CSV and JSON, for all, filtered or selected rows and for query results.
 - **Languages:** English, Tiếng Việt, 简体中文, Русский and 日本語. Light and dark, or as the system.
@@ -43,6 +44,7 @@ Drop a file or a folder on the window, or pass it on the command line. Shortcuts
 | Cmd Y, Ctrl H | Query history |
 | Cmd E | Export |
 | Cmd R | Load the file again |
+| Enter, Cmd Z | While editing: change the value clicked last, take back the last change |
 | Cmd , | Settings: language, light or dark |
 
 Every entity is a table with the names of its properties. Dates are numbers in SQL: milliseconds since 1970, or nanoseconds for `DateNano`. Lists are JSON text.
@@ -53,6 +55,17 @@ FROM Customer c
 JOIN Invoice i ON i.customerUuid = c.uuid
 GROUP BY c.name
 ```
+
+## Edit records
+
+"Edit" in the top bar switches on editing for the open file. Double-click a value, add records, or delete selected ones. Nothing is written until you choose "Review" and then "Apply".
+
+- **ObjectBox library:** changes are written by ObjectBox's own library, so that indexes, unique values and relations stay correct. Its license does not clearly allow this app to include it. Download version 4 or 5 from [objectbox-c](https://github.com/objectbox/objectbox-c/releases), and choose the file `libobjectbox` when the app asks for it. Viewing does not need it.
+- **Backups:** the file is copied before every change. The newest 5 copies per file are kept and can be restored from the settings.
+- **Files in use:** close the app that has the file open first, or write the changes to a copy.
+- **Conflicts:** if a record was changed in the file in the meantime, nothing is written until you have loaded the file again.
+- **Emulators:** a file on an Android emulator or a device has to be copied to this computer and back.
+- **Read-only:** entities with ObjectBox Sync or time series IDs, Flex properties, and links between many records on both sides.
 
 ## Performance
 
@@ -89,7 +102,8 @@ pnpm tauri build    # build installers for this system
 |---|---|
 | `crates/obx-reader` | Reads the LMDB pages and FlatBuffers records of ObjectBox |
 | `crates/obx-sql` | Exposes entities as SQLite virtual tables |
-| `crates/obx-app` | Sessions, histories, folder scan and export |
+| `crates/obx-writer` | Writes records with the ObjectBox library |
+| `crates/obx-app` | Sessions, histories, folder scan, export, and checks and backups for editing |
 | `src-tauri` | Window and menu |
 | `src` | Interface in React |
 | `tools` | Test data, benchmarks and a comparison with ObjectBox Admin |
@@ -99,7 +113,7 @@ To publish a version, set it in `Cargo.toml` and push a tag such as `v0.1.0`. Gi
 
 ## Limits
 
-- Data cannot be edited.
+- Editing was tested with ObjectBox 4.0 and 5.3. Keep your own copy of important files.
 - FlexBuffers properties are shown as bytes.
 - The file format of ObjectBox is not documented. It was worked out from files of ObjectBox 5 and checked against ObjectBox Admin. Unknown layouts are rejected with an error.
 
