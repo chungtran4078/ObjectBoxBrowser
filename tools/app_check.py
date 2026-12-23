@@ -38,11 +38,13 @@ def footprint(pids):
 
 
 def main():
+    # Windows would use an encoding without most letters.
+    sys.stdout.reconfigure(encoding="utf-8")
     app, database = sys.argv[1:3]
-    config = json.loads(Path(sys.argv[3]).read_text()) if len(sys.argv) > 3 else {}
+    config = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8")) if len(sys.argv) > 3 else {}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
         script = Path(home) / "script.js"
-        script.write_text(f"window.__check = {json.dumps(config)};\n" + SCRIPT.read_text(), encoding="utf-8")
+        script.write_text(f"window.__check = {json.dumps(config)};\n" + SCRIPT.read_text(encoding="utf-8"), encoding="utf-8")
         (Path(home) / "Library").mkdir()
         env = {**os.environ, "OBX_SCRIPT": str(script), "HOME": home, "OBX_LANGUAGE": "en-US"}
         for name, folder in (("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"),
