@@ -44,7 +44,7 @@ def main():
         script = Path(home) / "script.js"
         script.write_text(f"window.__check = {json.dumps(config)};\n" + SCRIPT.read_text(), encoding="utf-8")
         (Path(home) / "Library").mkdir()
-        env = {**os.environ, "OBX_SCRIPT": str(script), "HOME": home}
+        env = {**os.environ, "OBX_SCRIPT": str(script), "HOME": home, "OBX_LANGUAGE": "en-US"}
         for name, folder in (("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"),
                              ("APPDATA", "roaming"), ("LOCALAPPDATA", "local")):
             env[name] = str(Path(home) / folder)

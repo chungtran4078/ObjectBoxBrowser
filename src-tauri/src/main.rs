@@ -55,6 +55,16 @@ fn open_repository(app: AppHandle) -> Result<(), Error> {
     app.opener().open_url(REPOSITORY, None::<&str>).map_err(failed)
 }
 
+/// The language that the user chose for the system, such as `vi-VN`.
+#[tauri::command]
+fn system_language() -> Option<String> {
+    #[cfg(feature = "automation")]
+    if let Ok(language) = std::env::var("OBX_LANGUAGE") {
+        return Some(language);
+    }
+    sys_locale::get_locale()
+}
+
 /// The file or folder given on the command line.
 #[tauri::command]
 fn launch_file() -> Option<PathBuf> {
@@ -73,7 +83,7 @@ fn main() {
         .setup(|app| {
             let paths = app.path();
             app.manage(Arc::new(App::new(&paths.app_data_dir()?, &paths.app_cache_dir()?)?));
-            menu::attach(app)?;
+            menu::attach(app);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -82,6 +92,8 @@ fn main() {
             reveal,
             open_repository,
             launch_file,
+            system_language,
+            menu::set_menu,
             #[cfg(feature = "automation")]
             automation::automation
         ])

@@ -204,7 +204,7 @@ fn filters_and_sorts_like_the_source() {
 #[test]
 fn runs_sql_and_remembers_it() {
     let client = Client::new();
-    let (opened, path) = client.open("shop.mdb");
+    let (opened, _) = client.open("shop.mdb");
     let session = &opened["session"];
     let run = |sql: &str| {
         client.events(
@@ -247,8 +247,7 @@ fn runs_sql_and_remembers_it() {
     assert_eq!((&done["rows"], &done["cut"]), (&json!(100_000), &json!(true)));
     assert_eq!(events[1], json!({"rows": 200}));
 
-    let path = fs::canonicalize(path).unwrap();
-    let entries = client.call(json!({"cmd": "queries", "path": path, "text": ""}));
+    let entries = client.call(json!({"cmd": "queries", "path": opened["path"], "text": ""}));
     assert_eq!(entries.as_array().unwrap().len(), 5);
     assert_eq!(entries[2]["error"], "no such column: nope");
     run(sql).0.unwrap();

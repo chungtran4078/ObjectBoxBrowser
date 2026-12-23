@@ -1,4 +1,5 @@
 import type { Kind } from "./api";
+import { t } from "./i18n";
 
 const PATHS = {
   num: (
@@ -85,6 +86,12 @@ const PATHS = {
   info: (
     <><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></>
   ),
+  gear: (
+    <><path d="M10.2 5.3L10.4 2.7L13.6 2.7L13.8 5.3L15.4 6.0L17.4 4.3L19.7 6.6L18.0 8.6L18.7 10.2L21.3 10.4L21.3 13.6L18.7 13.8L18.0 15.4L19.7 17.4L17.4 19.7L15.4 18.0L13.8 18.7L13.6 21.3L10.4 21.3L10.2 18.7L8.6 18.0L6.6 19.7L4.3 17.4L6.0 15.4L5.3 13.8L2.7 13.6L2.7 10.4L5.3 10.2L6.0 8.6L4.3 6.6L6.6 4.3L8.6 6.0z"/><circle cx="12" cy="12" r="2.800"/></>
+  ),
+  globe: (
+    <><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5.500 5 12.500 0 18M12 3c-5 5.500-5 12.500 0 18"/></>
+  ),
   bytes: (
     <><rect x="4" y="4" width="6" height="7" rx="2"/><rect x="14" y="13" width="6" height="7" rx="2"/><path d="M16 4h2v7M5 13h2v7"/></>
   ),
@@ -101,21 +108,20 @@ export const Icon = ({ name }: { name: IconName }) => (
   </svg>
 );
 
-const KINDS: Record<Kind, [IconName, string]> = {
-  number: ["num", "Number"],
-  bool: ["bool", "True or false"],
-  date: ["date", "Date"],
-  datenano: ["date", "Date with nanoseconds"],
-  text: ["text", "Text"],
-  list: ["list", "List"],
-  bytes: ["bytes", "Bytes"],
+const KINDS: Record<Kind, IconName> = {
+  number: "num",
+  bool: "bool",
+  date: "date",
+  datenano: "date",
+  text: "text",
+  list: "list",
+  bytes: "bytes",
 };
 
 export function KindIcon({ kind }: { kind: Kind | null }) {
-  const [icon, title] = kind ? KINDS[kind] : (["sql", "Computed"] as const);
   return (
-    <span className={`kind ${kind ?? ""}`} title={title}>
-      <Icon name={icon} />
+    <span className={`kind ${kind ?? ""}`} title={kind ? t.kinds[kind] : t.computed}>
+      <Icon name={kind ? KINDS[kind] : "sql"} />
     </span>
   );
 }

@@ -2,6 +2,7 @@ import { type ReactNode, useMemo, useState } from "react";
 import type { Cell, Column } from "./api";
 import { CellView } from "./Cell";
 import { bytes, cellDate, digits } from "./format";
+import { t } from "./i18n";
 import { KindIcon } from "./icons";
 import * as json from "./json";
 import { copyText } from "./platform";
@@ -74,7 +75,7 @@ function Tree(props: { name?: string; node: json.Node; find: string; depth: numb
           ))}
           {size > limit && (
             <button type="button" className="act" onClick={() => setLimit(limit * 10)}>
-              Show {Math.min(size - limit, limit * 9)} more
+              {t.showMore(Math.min(size - limit, limit * 9))}
             </button>
           )}
         </div>
@@ -110,7 +111,7 @@ function Field(props: { column: Column; cell: Cell; find: string; utc: boolean }
   const text = typeof cell === "string" ? cell : null;
   const tree = useMemo(() => (text !== null && text.length <= MAX_PARSED ? json.parse(text) : null), [text]);
   const copy = () =>
-    copyText(tree ? json.print(tree) : plain(cell)).then(() => toast(`Copied ${column.name}`), report);
+    copyText(tree ? json.print(tree) : plain(cell)).then(() => toast(t.copiedNamed(column.name)), report);
   const date = cellDate(column.kind, cell, props.utc);
   let value: ReactNode;
   if (tree) {
@@ -123,7 +124,7 @@ function Field(props: { column: Column; cell: Cell; find: string; utc: boolean }
     value = (
       <>
         <Marked text={text.slice(0, MAX_SHOWN)} find={find} />
-        {text.length > MAX_SHOWN && <p className="dim">Only the beginning is shown. Copy to get everything.</p>}
+        {text.length > MAX_SHOWN && <p className="dim">{t.onlyBeginning}</p>}
       </>
     );
   } else if (cell !== null && typeof cell === "object" && "hex" in cell) {
@@ -149,7 +150,7 @@ function Field(props: { column: Column; cell: Cell; find: string; utc: boolean }
         <span className="cut">
           <Marked text={column.name} find={find} />
         </span>
-        {cell !== null && <IconButton icon="copy" title={`Copy ${column.name}`} onClick={copy} />}
+        {cell !== null && <IconButton icon="copy" title={t.copyNamed(column.name)} onClick={copy} />}
       </div>
       <div className="v">{value}</div>
     </div>
@@ -170,20 +171,20 @@ export function RecordPanel(props: {
   const { value, error, loading } = useLoaded(props.load, [props.source]);
   const wanted = find.trim().toLowerCase();
   const copy = () => {
-    if (value) copyText(recordJson(props.columns, value)).then(() => toast("Copied record as JSON"), report);
+    if (value) copyText(recordJson(props.columns, value)).then(() => toast(t.copiedRecord), report);
   };
   return (
-    <aside className="card right" aria-label="Record">
+    <aside className="card right" aria-label={t.record}>
       <header>
         <h2 className="grow cut">{props.title}</h2>
         {loading && <Spinner />}
-        <IconButton icon="up" title="Previous record" onClick={() => props.onStep(-1)} />
-        <IconButton icon="down" title="Next record" onClick={() => props.onStep(1)} />
-        <IconButton icon="copy" title="Copy record as JSON" disabled={!value} onClick={copy} />
-        <IconButton icon="x" title="Close" onClick={props.onClose} />
+        <IconButton icon="up" title={t.previousRecord} onClick={() => props.onStep(-1)} />
+        <IconButton icon="down" title={t.nextRecord} onClick={() => props.onStep(1)} />
+        <IconButton icon="copy" title={t.copyRecord} disabled={!value} onClick={copy} />
+        <IconButton icon="x" title={t.close} onClick={props.onClose} />
       </header>
       <div className="tool">
-        <Search label="Search in this record" value={find} onChange={setFind} />
+        <Search label={t.searchRecord} value={find} onChange={setFind} />
       </div>
       <div className="scroll">
         {error && <p className="empty err">{error}</p>}

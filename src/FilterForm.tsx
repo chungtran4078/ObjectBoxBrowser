@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Column, Entity, Operator } from "./api";
 import { dateParts } from "./format";
+import { t } from "./i18n";
 import { KindIcon } from "./icons";
 import { Select } from "./Select";
 import { conditions, type Filter, needsValue } from "./sql";
@@ -58,16 +59,16 @@ export function FilterForm(props: {
   const apply = () => {
     if (!needsValue(operator)) return props.onApply({ column: name, operator, value: "" });
     const stored = fromField(column, column.kind === "bool" ? value || "true" : value, utc);
-    if (stored === null) return setError("Enter a date.");
+    if (stored === null) return setError(t.enterDate);
     if (column.kind === "number" && !(stored.trim() && Number.isFinite(Number(stored)))) {
-      return setError("Enter a number.");
+      return setError(t.enterNumber);
     }
-    if (!stored && operator === "contains") return setError("Enter a text.");
+    if (!stored && operator === "contains") return setError(t.enterText);
     props.onApply({ column: name, operator, value: stored });
   };
 
   return (
-    <Popover at={props.at} label="Filter" onClose={props.onClose}>
+    <Popover at={props.at} label={t.filter} onClose={props.onClose}>
       <form
         className="form"
         onSubmit={(e) => {
@@ -76,13 +77,13 @@ export function FilterForm(props: {
         }}
       >
         <Select
-          label="Column"
+          label={t.column}
           value={name}
           options={entity.columns.map((c) => ({ value: c.name, text: c.name, icon: <KindIcon kind={c.kind} /> }))}
           onChange={change}
         />
         <Select
-          label="Condition"
+          label={t.condition}
           value={operator}
           options={allowed.map((c) => ({ value: c.operator, text: c.label }))}
           onChange={setOperator}
@@ -90,7 +91,7 @@ export function FilterForm(props: {
         {needsValue(operator) &&
           (column.kind === "bool" ? (
             <Select
-              label="Value"
+              label={t.value}
               value={value || "true"}
               options={["true", "false"].map((text) => ({ value: text, text }))}
               onChange={setValue}
@@ -99,8 +100,8 @@ export function FilterForm(props: {
             <input
               key={column.kind}
               className="field"
-              aria-label="Value"
-              placeholder="Value"
+              aria-label={t.value}
+              placeholder={t.value}
               autoFocus
               spellCheck={false}
               autoCorrect="off"
@@ -114,10 +115,10 @@ export function FilterForm(props: {
               }}
             />
           ))}
-        {isDate(column) && needsValue(operator) && <span className="dim">{utc ? "In UTC" : "In local time"}</span>}
+        {isDate(column) && needsValue(operator) && <span className="dim">{utc ? t.inUtc : t.inLocalTime}</span>}
         {error && <span className="err">{error}</span>}
         <button type="submit" className="btn go">
-          {props.isNew ? "Add filter" : "Update filter"}
+          {props.isNew ? t.addFilter : t.updateFilter}
         </button>
       </form>
     </Popover>

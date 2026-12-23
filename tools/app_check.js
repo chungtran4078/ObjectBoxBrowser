@@ -121,6 +121,35 @@
       one(".pal .on").click();
       await until("new tab", () => all(".tab").length === before + 1);
     });
+    await timed("every language", async () => {
+      const seen = [];
+      for (const name of ["Tiếng Việt", "简体中文", "Русский", "日本語", "English"]) {
+        one(".seek").click();
+        setValue(await until("palette", () => one(".pal input")), name);
+        await until("language found", () => one(".pal .on")?.innerText.includes(name));
+        one(".pal .on").click();
+        await until("palette closed", () => !one(".pal"));
+        await sleep(50);
+        if (one(".toast")) throw new Error(`${name}: ${one(".toast").innerText}`);
+        seen.push(document.documentElement.lang);
+      }
+      if (new Set(seen).size !== 5) throw new Error(`languages: ${seen}`);
+      return seen.join(" ");
+    });
+    await timed("light and dark", async () => {
+      const seen = [];
+      one(".settings-button button").click();
+      for (const name of ["Dark", "Light", "System"]) {
+        (await until("settings", () => button(name))).click();
+        await sleep(100);
+        if (one(".toast")) throw new Error(`${name}: ${one(".toast").innerText}`);
+        seen.push(document.documentElement.dataset.theme);
+      }
+      one(".veil").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+      await until("settings closed", () => !one(".settings"));
+      if (seen[0] !== "dark" || seen[1] !== "light") throw new Error(`themes: ${seen}`);
+      return seen.join(" ");
+    });
     if (config.queries) await timed("history", async () => {
       button("History").click();
       const entries = (await until("entries", () => all(".hist").length)) + " entries";

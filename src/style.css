@@ -1249,19 +1249,35 @@ mark {
   overflow: auto;
   padding: 6vh 24px 24px;
 }
-.start > div {
+.start {
+  position: relative;
+}
+.start > .middle {
   max-width: 780px;
   margin: 0 auto;
+}
+.start > .corner {
+  position: absolute;
+  top: 9px;
+  right: 12px;
+}
+.settings .seg button {
+  flex: 1;
+  text-align: center;
 }
 .start h1 {
   display: flex;
   align-items: center;
-  gap: 14px;
-  font-size: 28px;
+  justify-content: center;
+  gap: 18px;
+  font-size: 36px;
   line-height: 1.15;
   font-weight: 720;
   letter-spacing: -0.022em;
-  margin-bottom: 22px;
+  margin: 14px 0 34px;
+}
+.start .thin {
+  font-weight: 350;
 }
 .drop {
   padding: 22px 24px;

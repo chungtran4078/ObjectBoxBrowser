@@ -1,10 +1,12 @@
 import { useState } from "react";
 import logo from "../assets/logo/app-icon.svg";
 import { call, cancel, type FileEntry, type Folder, type FoundFile, newJob } from "./api";
-import { bytes, count, displayName, plural, when } from "./format";
+import { bytes, displayName, when } from "./format";
 import { HistoryMenu, NameField } from "./History";
+import { t } from "./i18n";
 import { Icon } from "./icons";
 import { chooseFile, chooseFolder, reveal } from "./platform";
+import { SettingsButton } from "./Settings";
 import { type Anchor, Button, Choice, IconButton, Popover, report, Search, Spinner, toast } from "./ui";
 
 export interface Scan {
@@ -24,7 +26,7 @@ export async function scanFolder(path: string, update: (scan: Scan | null) => vo
       update(scan);
     });
     const total = folder.result.found.length;
-    toast(folder.result.stopped ? "Scan stopped" : `Found ${plural(total, "database")}`);
+    toast(folder.result.stopped ? t.scanStopped : t.foundDatabases(total));
   } catch (error) {
     report(error);
   } finally {
@@ -43,6 +45,7 @@ export function Start(props: {
   onOpen: (path: string) => void;
   onScan: (path: string) => void;
   onChanged: () => void;
+  onSettings: (at: HTMLElement) => void;
 }) {
   const [find, setFind] = useState("");
   const [menu, setMenu] = useState<Anchor<"history" | FileEntry> | null>(null);
@@ -81,38 +84,43 @@ export function Start(props: {
 
   return (
     <div className="start">
-      <div>
+      <div className="corner">
+        <SettingsButton onClick={props.onSettings} />
+      </div>
+      <div className="middle">
         <h1>
-          <img src={logo} alt="" width={44} height={44} />
-          ObjectBox Browser
+          <img src={logo} alt="" width={64} height={64} />
+          <span>
+            ObjectBox <span className="thin">Browser</span>
+          </span>
         </h1>
         <div className={`drop${props.dropping ? " over" : ""}`}>
           <div className="grow">
-            <b>Drop a data.mdb file or a folder</b>
-            <div className="dim">Files open read-only. The original is never changed.</div>
+            <b>{t.dropTitle}</b>
+            <div className="dim">{t.dropHint}</div>
           </div>
           {props.opening && <Spinner />}
           <Button icon="folder" disabled={!!scan} onClick={pickFolder}>
-            Scan folder
+            {t.scanFolder}
           </Button>
           <Button primary disabled={!!props.opening} onClick={pickFile}>
-            Choose file
+            {t.chooseFile}
           </Button>
         </div>
 
         <div className="lists">
           <Choice
-            label="Show"
+            label={t.show}
             value={props.tab}
             options={[
-              ["files", "File history"],
-              ["folders", "Folders"],
+              ["files", t.fileHistory],
+              ["folders", t.folders],
             ]}
             onChange={props.onTab}
           />
           <span className="grow" />
-          <Search label="Search files" value={find} onChange={setFind} />
-          <IconButton icon="more" title="History settings" onClick={(at) => setMenu({ at, show: "history" })} />
+          <Search label={t.searchFiles} value={find} onChange={setFind} />
+          <IconButton icon="more" title={t.historySettings} onClick={(at) => setMenu({ at, show: "history" })} />
         </div>
 
         {props.tab === "files" ? (
@@ -121,14 +129,14 @@ export function Start(props: {
               <div className="line-item" key={file.path}>
                 <IconButton
                   icon="pin"
-                  title={file.pinned ? "Unpin" : "Pin"}
+                  title={file.pinned ? t.unpin : t.pin}
                   on={file.pinned}
                   onClick={() => change({ cmd: "update_file", path: file.path, change: { pinned: !file.pinned } })}
                 />
                 {naming === file.path ? (
                   <div className="open">
                     <NameField
-                      label="Label"
+                      label={t.label}
                       value={file.label}
                       onDone={(label) => {
                         setNaming(null);
@@ -144,7 +152,7 @@ export function Start(props: {
                   >
                     <div className="cut">
                       <b>{displayName(file)}</b>
-                      {file.missing && <span className="tag">Missing</span>}
+                      {file.missing && <span className="tag">{t.missing}</span>}
                     </div>
                     <div className="dim cut" title={file.path}>
                       {file.path}
@@ -152,18 +160,18 @@ export function Start(props: {
                   </button>
                 )}
                 {file.missing ? (
-                  <Button onClick={() => void locate(file)}>Locate</Button>
+                  <Button onClick={() => void locate(file)}>{t.locate}</Button>
                 ) : (
                   <>
                     <span className="dim size-col">{bytes(file.size)}</span>
                     <span className="dim when">{when(file.openedAt)}</span>
                   </>
                 )}
-                <IconButton icon="more" title="More" onClick={(at) => setMenu({ at, show: file })} />
+                <IconButton icon="more" title={t.more} onClick={(at) => setMenu({ at, show: file })} />
               </div>
             ))}
             {!files.length && (
-              <p className="empty">{wanted ? "No file matches." : "Files you open appear here."}</p>
+              <p className="empty">{wanted ? t.noFileMatches : t.filesAppearHere}</p>
             )}
           </div>
         ) : folders.length ? (
@@ -183,23 +191,23 @@ export function Start(props: {
                     </b>
                     <div className="dim cut">
                       {active
-                        ? `Scanning, ${plural(active.folders, "folder")} checked, ${count(found.length)} found`
-                        : `${plural(found.length, "database")}, scanned ${when(folder.scannedAt).toLowerCase()}${stopped ? ", stopped early" : ""}`}
+                        ? t.scanning(active.folders, found.length)
+                        : t.scanned(found.length, when(folder.scannedAt), stopped)}
                       {!active && denied.length > 0 && (
-                        <span title={denied.join("\n")}>, {plural(denied.length, "folder")} without permission</span>
+                        <span title={denied.join("\n")}>{t.noPermission(denied.length)}</span>
                       )}
                     </div>
                   </div>
                   {active ? (
-                    <Button onClick={() => cancel(active.job)}>Stop</Button>
+                    <Button onClick={() => cancel(active.job)}>{t.stop}</Button>
                   ) : (
                     <>
                       <Button icon="refresh" disabled={!!scan} onClick={() => props.onScan(folder.path)}>
-                        Scan again
+                        {t.scanAgain}
                       </Button>
                       <IconButton
                         icon="x"
-                        title="Remove folder from list"
+                        title={t.removeFolder}
                         onClick={() => change({ cmd: "forget_folder", path: folder.path })}
                       />
                     </>
@@ -212,24 +220,24 @@ export function Start(props: {
                     </span>
                     <button type="button" className="open" onClick={() => props.onOpen(file.path)}>
                       <b className="cut">{relative(file.path)}</b>
-                      <div className="dim cut">{plural(file.entities, "entity", "entities")}</div>
+                      <div className="dim cut">{t.entities(file.entities)}</div>
                     </button>
                     <span className="dim size-col">{bytes(file.size)}</span>
                     <span className="dim when">{when(file.modified)}</span>
                   </div>
                 ))}
                 {!active && !listed.length && (
-                  <p className="empty">{wanted ? "No file matches." : "No ObjectBox databases in this folder."}</p>
+                  <p className="empty">{wanted ? t.noFileMatches : t.noDatabases}</p>
                 )}
               </section>
             );
           })
         ) : (
           <div className="card empty">
-            Scan a folder to find every ObjectBox database inside it.
+            {t.scanHint}
             <br />
             <Button icon="folder" onClick={pickFolder}>
-              Scan folder
+              {t.scanFolder}
             </Button>
           </div>
         )}
@@ -248,7 +256,7 @@ export function Start(props: {
             }}
           >
             <Icon name="text" />
-            {shown.label ? "Change label" : "Add label"}
+            {shown.label ? t.changeLabel : t.addLabel}
           </button>
           <button
             type="button"
@@ -259,7 +267,7 @@ export function Start(props: {
             }}
           >
             <Icon name="folder" />
-            Show in folder
+            {t.showInFolder}
           </button>
           <hr />
           <button
@@ -270,7 +278,7 @@ export function Start(props: {
             }}
           >
             <Icon name="x" />
-            Remove from history
+            {t.removeFromHistory}
           </button>
         </Popover>
       )}

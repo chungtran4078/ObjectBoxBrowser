@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { failure } from "./api";
+import { t } from "./i18n";
 import { Icon, type IconName } from "./icons";
 
 /** Keeps the latest function without running effects again. */
@@ -96,7 +97,7 @@ export function Search(props: {
       autoCapitalize="off"
       onChange={(e) => props.onChange(e.target.value)}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && props.value) {
+        if (e.key === "Escape" && props.value && !composing(e.nativeEvent)) {
           e.stopPropagation();
           e.preventDefault();
           props.onChange("");
@@ -129,7 +130,7 @@ export function Popover(props: { at: HTMLElement; onClose: () => void; label: st
   }, [props.at]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || composing(e)) return;
       e.preventDefault();
       e.stopPropagation();
       close.current();
@@ -186,7 +187,10 @@ export function Dialog(props: {
   );
 }
 
-export const Spinner = () => <span className="spin" role="status" aria-label="Working" />;
+export const Spinner = () => <span className="spin" role="status" aria-label={t.working} />;
+
+/** True while an input method composes text. Its Enter and Escape are not for the app. */
+export const composing = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229;
 
 interface Message {
   text: string;
@@ -230,7 +234,7 @@ export function Toaster() {
               {message.action.label}
             </button>
           )}
-          <button type="button" className="shut" aria-label="Close" onClick={() => setMessage(null)}>
+          <button type="button" className="shut" aria-label={t.close} onClick={() => setMessage(null)}>
             <Icon name="x" />
           </button>
         </div>

@@ -1,21 +1,25 @@
 import type { Cell, Kind } from "./api";
+import { t } from "./i18n";
+import { count, tenths } from "./i18n/number";
 
-export const count = (n: number) => n.toLocaleString("en-US");
-export const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
+export { count };
 
 export function bytes(n: number): string {
-  if (n < 1000) return `${n} B`;
+  if (n < 1000) return `${n} ${t.units.b}`;
   let unit = -1;
   while (n >= 999.5) {
     n /= 1000;
     unit++;
   }
-  return `${n < 10 ? n.toFixed(1) : Math.round(n)} ${["KB", "MB", "GB", "TB"][unit]}`;
+  const { kb, mb, gb, tb } = t.units;
+  return `${n < 10 ? tenths(n) : Math.round(n)} ${[kb, mb, gb, tb][unit]}`;
 }
 
 export function duration(ms: number): string {
-  if (ms < 1000) return `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
-  return ms < 60_000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.floor(ms / 60_000)} min ${Math.round((ms % 60_000) / 1000)} s`;
+  const { units } = t;
+  if (ms < 1000) return `${ms < 10 ? tenths(ms) : Math.round(ms)} ${units.ms}`;
+  if (ms < 60_000) return `${tenths(ms / 1000)} ${units.s}`;
+  return `${Math.floor(ms / 60_000)} ${units.min} ${Math.round((ms % 60_000) / 1000)} ${units.s}`;
 }
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -61,9 +65,9 @@ export function when(ms: number, now = Date.now()): string {
   const parts = dateParts(ms, false);
   if (!parts) return "";
   const time = parts[1].slice(0, 5);
-  if (now - ms < 60_000) return "Just now";
-  if (parts[0] === dateParts(now, false)?.[0]) return `Today, ${time}`;
-  if (parts[0] === dateParts(now - 86_400_000, false)?.[0]) return `Yesterday, ${time}`;
+  if (now - ms < 60_000) return t.justNow;
+  if (parts[0] === dateParts(now, false)?.[0]) return t.today(time);
+  if (parts[0] === dateParts(now - 86_400_000, false)?.[0]) return t.yesterday(time);
   return `${parts[0]}, ${time}`;
 }
 

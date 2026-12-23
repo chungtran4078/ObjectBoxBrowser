@@ -12,6 +12,7 @@ import { type Extension, Prec } from "@codemirror/state";
 import { drawSelection, EditorView, highlightSpecialChars, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import type { Entity } from "./api";
+import { t } from "./i18n";
 import { quoteName } from "./sql";
 
 const KEYWORDS =
@@ -83,7 +84,7 @@ export function editorSetup(entities: Entity[], run: () => void, changed: (text:
     DIALECT.language.data.of({ autocomplete: complete(entities) }),
     syntaxHighlighting(colors),
     placeholder("SELECT * FROM …"),
-    EditorView.contentAttributes.of({ "aria-label": "SQL editor", spellcheck: "false", autocorrect: "off" }),
+    EditorView.contentAttributes.of({ "aria-label": t.sqlEditor, spellcheck: "false", autocorrect: "off" }),
     EditorView.updateListener.of((update) => update.docChanged && changed(update.state.doc.toString())),
     Prec.highest(
       keymap.of([

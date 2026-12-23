@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { call, cancel, type Column, type ExportOptions, failure, newJob } from "./api";
-import { bytes, count, fileName, plural } from "./format";
+import { bytes, count, fileName } from "./format";
+import { t } from "./i18n";
 import { chooseTarget, copyText, reveal } from "./platform";
 import { Button, Choice, Dialog, IconButton, Spinner, toast } from "./ui";
 
@@ -124,8 +125,8 @@ export function ExportDialog(props: {
     const done = await run<{ rows: number; bytes: number }>({ file: path });
     if (!done) return;
     props.onClose();
-    toast(`Exported ${plural(done.rows, "row")} to ${fileName(path)}, ${bytes(done.bytes)}`, {
-      label: "Show file",
+    toast(t.exported(done.rows, fileName(path), bytes(done.bytes)), {
+      label: t.showFile,
       run: () => void reveal(path).catch(() => {}),
     });
   };
@@ -135,7 +136,7 @@ export function ExportDialog(props: {
     try {
       await copyText(text);
       props.onClose();
-      toast(`Copied as ${choices.format.toUpperCase()}, ${bytes(new Blob([text]).size)}`);
+      toast(t.copiedAs(choices.format.toUpperCase(), bytes(new Blob([text]).size)));
     } catch (e) {
       setError(failure(e).message);
     }
@@ -143,18 +144,18 @@ export function ExportDialog(props: {
 
   const rows = onlySelected ? source.selected.length : source.rows;
   const isQuery = "tab" in source.from;
-  const rowText = isQuery && (source.cut || source.running) ? "all rows" : plural(rows, "row");
+  const exportText = isQuery && (source.cut || source.running) ? t.exportAllRows : t.exportRows(rows);
   return (
-    <Dialog label="Export" onClose={props.onClose}>
+    <Dialog label={t.export} onClose={props.onClose}>
       <header>
-        <h2 className="grow cut">Export {source.title}</h2>
-        <IconButton icon="x" title="Close" onClick={props.onClose} />
+        <h2 className="grow cut">{t.exportTitle(source.title)}</h2>
+        <IconButton icon="x" title={t.close} onClick={props.onClose} />
       </header>
       <fieldset className="opts" disabled={!!work}>
-        <span>Format</span>
+        <span>{t.format}</span>
         <div>
           <Choice
-            label="Format"
+            label={t.format}
             value={choices.format}
             options={[
               ["csv", "CSV"],
@@ -165,88 +166,88 @@ export function ExportDialog(props: {
         </div>
         {!isQuery && (
           <>
-            <span>Rows</span>
+            <span>{t.rowsLabel}</span>
             <div>
               <Choice
-                label="Rows"
+                label={t.rowsLabel}
                 value={onlySelected}
                 options={[
-                  [false, `${source.filtered ? "Filtered" : "All"} (${count(source.rows)})`],
+                  [false, source.filtered ? t.filteredCount(source.rows) : t.allCount(source.rows)],
                   ...(source.selected.length
-                    ? [[true, `Selected (${count(source.selected.length)})`] as [boolean, string]]
+                    ? [[true, t.selectedCount(source.selected.length)] as [boolean, string]]
                     : []),
                 ]}
                 onChange={setOnlySelected}
               />
             </div>
-            <span>Columns</span>
+            <span>{t.columns}</span>
             <div>
               <Choice
-                label="Columns"
+                label={t.columns}
                 value={choices.visibleOnly}
                 options={[
-                  [true, `Visible (${source.visible.length})`],
-                  [false, `All (${source.columns.length})`],
+                  [true, t.visibleCount(source.visible.length)],
+                  [false, t.allCount(source.columns.length)],
                 ]}
                 onChange={(visibleOnly) => set({ visibleOnly })}
               />
             </div>
           </>
         )}
-        <span>Dates</span>
+        <span>{t.dates}</span>
         <div>
           <Choice
-            label="Dates"
+            label={t.dates}
             value={choices.isoDates}
             options={[
               [true, "ISO 8601, UTC"],
-              [false, "Number"],
+              [false, t.number],
             ]}
             onChange={(isoDates) => set({ isoDates })}
           />
         </div>
         {choices.format === "csv" ? (
           <>
-            <span>Separator</span>
+            <span>{t.separator}</span>
             <div>
               <Choice
-                label="Separator"
+                label={t.separator}
                 value={choices.separator}
                 options={[
-                  [",", "Comma"],
-                  [";", "Semicolon"],
-                  ["\t", "Tab"],
+                  [",", t.comma],
+                  [";", t.semicolon],
+                  ["\t", t.tab],
                 ]}
                 onChange={(separator) => set({ separator })}
               />
             </div>
-            <span>Options</span>
+            <span>{t.options}</span>
             <div>
               <label>
                 <input type="checkbox" checked={choices.header} onChange={(e) => set({ header: e.target.checked })} />
-                Column names in first row
+                {t.headerRow}
               </label>
               <label>
                 <input type="checkbox" checked={choices.bom} onChange={(e) => set({ bom: e.target.checked })} />
-                Excel-friendly encoding
+                {t.excelEncoding}
               </label>
             </div>
           </>
         ) : (
           <>
-            <span>Structure</span>
+            <span>{t.structure}</span>
             <div>
               <Choice
-                label="Structure"
+                label={t.structure}
                 value={choices.lines}
                 options={[
-                  [false, "One array"],
-                  [true, "One object per line"],
+                  [false, t.oneArray],
+                  [true, t.objectPerLine],
                 ]}
                 onChange={(lines) => set({ lines })}
               />
             </div>
-            <span>Options</span>
+            <span>{t.options}</span>
             <div>
               <label>
                 <input
@@ -254,13 +255,13 @@ export function ExportDialog(props: {
                   checked={choices.expandJson}
                   onChange={(e) => set({ expandJson: e.target.checked })}
                 />
-                Turn JSON text into objects
+                {t.expandJson}
               </label>
             </div>
           </>
         )}
       </fieldset>
-      <pre className="prev" tabIndex={0} aria-label="Preview">
+      <pre className="prev" tabIndex={0} aria-label={t.preview}>
         {preview.length > 20_000 ? `${preview.slice(0, 20_000)}…` : preview}
       </pre>
       {error && (
@@ -273,18 +274,18 @@ export function ExportDialog(props: {
           <>
             <Spinner />
             <span className="grow dim">
-              {work.rows ? `${count(work.rows)}${work.total ? ` of ${count(work.total)}` : ""} rows` : "Working"}
+              {!work.rows ? t.working : work.total ? t.part(count(work.rows), t.rows(work.total)) : t.rows(work.rows)}
             </span>
-            <Button onClick={() => cancel(work.job)}>Cancel</Button>
+            <Button onClick={() => cancel(work.job)}>{t.cancel}</Button>
           </>
         ) : (
           <>
             <span className="dim grow cut">{name}</span>
             <Button icon="copy" onClick={copy}>
-              Copy
+              {t.copy}
             </Button>
             <Button primary onClick={save}>
-              Export {rowText}
+              {exportText}
             </Button>
           </>
         )}

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { call, type QueryEntry } from "./api";
-import { count, duration, shortPath, when } from "./format";
+import { duration, shortPath, when } from "./format";
+import { t } from "./i18n";
+import { translateError } from "./i18n/errors";
 import { Icon } from "./icons";
 import { copyText } from "./platform";
-import { type Anchor, Choice, IconButton, Popover, report, Search, toast, useLoaded } from "./ui";
+import { type Anchor, Choice, composing, IconButton, Popover, report, Search, toast, useLoaded } from "./ui";
 
 export function HistoryPanel(props: {
   path: string;
@@ -28,21 +30,21 @@ export function HistoryPanel(props: {
   const update = (id: number, changes: object) => change({ cmd: "update_query", id, change: changes });
 
   return (
-    <aside className="card right" aria-label="Query history">
+    <aside className="card right" aria-label={t.queryHistory}>
       <header>
-        <h2 className="grow">Query history</h2>
-        <IconButton icon="more" title="More" onClick={(at) => setMenu({ at, show: "menu" })} />
-        <IconButton icon="x" title="Close" onClick={props.onClose} />
+        <h2 className="grow">{t.queryHistory}</h2>
+        <IconButton icon="more" title={t.more} onClick={(at) => setMenu({ at, show: "menu" })} />
+        <IconButton icon="x" title={t.close} onClick={props.onClose} />
       </header>
       <div className="tool">
-        <Search label="Search queries" value={text} onChange={setText} />
+        <Search label={t.searchQueries} value={text} onChange={setText} />
         <div>
           <Choice
-            label="Show"
+            label={t.show}
             value={all}
             options={[
-              [false, "This file"],
-              [true, "All files"],
+              [false, t.thisFile],
+              [true, t.allFiles],
             ]}
             onChange={setAll}
           />
@@ -56,8 +58,8 @@ export function HistoryPanel(props: {
               type="button"
               className="star"
               aria-pressed={entry.starred}
-              title={entry.starred ? "Remove from saved" : "Save query"}
-              aria-label={entry.starred ? "Remove from saved" : "Save query"}
+              title={entry.starred ? t.removeFromSaved : t.saveQuery}
+              aria-label={entry.starred ? t.removeFromSaved : t.saveQuery}
               onClick={() => {
                 void update(entry.id, entry.starred ? { starred: false, name: "" } : { starred: true });
                 setNaming(entry.starred ? null : entry.id);
@@ -68,7 +70,7 @@ export function HistoryPanel(props: {
             <div className="grow">
               {naming === entry.id ? (
                 <NameField
-                  label="Name of the query"
+                  label={t.queryName}
                   value={entry.name}
                   onDone={(name) => {
                     setNaming(null);
@@ -77,7 +79,7 @@ export function HistoryPanel(props: {
                 />
               ) : (
                 entry.name && (
-                  <button type="button" className="name" title="Rename" onClick={() => setNaming(entry.id)}>
+                  <button type="button" className="name" title={t.rename} onClick={() => setNaming(entry.id)}>
                     {entry.name}
                   </button>
                 )
@@ -87,36 +89,36 @@ export function HistoryPanel(props: {
                 {when(entry.ranAt)}
                 {" · "}
                 {entry.runs === 0 ? (
-                  "Not run yet"
+                  t.notRunYet
                 ) : entry.error ? (
-                  <span className="err" title={entry.error}>
-                    {entry.error === "Cancelled" ? "Cancelled" : "Failed"}
+                  <span className="err" title={translateError(entry.error)}>
+                    {entry.error === "Cancelled" ? t.cancelled : t.failed}
                   </span>
                 ) : (
-                  `${count(entry.rows ?? 0)} rows · ${duration(entry.ms ?? 0)}`
+                  `${t.rows(entry.rows ?? 0)} · ${duration(entry.ms ?? 0)}`
                 )}
-                {entry.runs > 1 && ` · ${entry.runs} runs`}
+                {entry.runs > 1 && ` · ${t.runs(entry.runs)}`}
                 {all && entry.path !== props.path && ` · ${shortPath(entry.path)}`}
               </div>
               <div className="acts">
                 <button type="button" onClick={() => props.onOpen(entry, false)}>
-                  Open
+                  {t.open}
                 </button>
                 <button type="button" onClick={() => props.onOpen(entry, true)}>
-                  Run
+                  {t.run}
                 </button>
-                <button type="button" onClick={() => copyText(entry.sql).then(() => toast("Copied SQL"), report)}>
-                  Copy
+                <button type="button" onClick={() => copyText(entry.sql).then(() => toast(t.copiedSql), report)}>
+                  {t.copy}
                 </button>
                 <button type="button" onClick={() => change({ cmd: "forget_query", id: entry.id })}>
-                  Remove
+                  {t.remove}
                 </button>
               </div>
             </div>
           </div>
         ))}
         {entries?.length === 0 && (
-          <p className="empty">{text ? "No matching queries." : "Queries you run appear here."}</p>
+          <p className="empty">{text ? t.noQueryMatches : t.queriesAppearHere}</p>
         )}
       </div>
       {menu && <HistoryMenu at={menu.at} onClose={() => setMenu(null)} onChanged={props.onChanged} />}
@@ -136,6 +138,7 @@ export function NameField(props: { label: string; value: string; onDone: (value:
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => props.onDone(value.trim())}
       onKeyDown={(e) => {
+        if (composing(e.nativeEvent)) return;
         if (e.key === "Enter") e.currentTarget.blur();
         if (e.key === "Escape") {
           e.stopPropagation();
@@ -156,11 +159,11 @@ export function HistoryMenu(props: { at: HTMLElement; onClose: () => void; onCha
     props.onClose();
     call({ cmd: "clear", what }).then(() => {
       props.onChanged();
-      toast(what === "files" ? "Cleared file history" : "Cleared query history");
+      toast(what === "files" ? t.clearedFiles : t.clearedQueries);
     }, report);
   };
   return (
-    <Popover at={props.at} label="History settings" onClose={props.onClose}>
+    <Popover at={props.at} label={t.historySettings} onClose={props.onClose}>
       <label>
         <input
           type="checkbox"
@@ -169,17 +172,17 @@ export function HistoryMenu(props: { at: HTMLElement; onClose: () => void; onCha
             call({ cmd: "set", key: "recording", value: e.target.checked }).then(() => setVersion((n) => n + 1), report)
           }
         />
-        Remember files and queries
+        {t.remember}
       </label>
       <hr />
       {(["files", "queries"] as const).map((what) => (
         <button type="button" key={what} className={sure === what ? "err" : ""} onClick={() => clear(what)}>
           <Icon name="x" />
           {sure === what
-            ? "Click again to clear, also saved ones"
+            ? t.clearAgain
             : what === "files"
-              ? "Clear file history"
-              : "Clear query history"}
+              ? t.clearFiles
+              : t.clearQueries}
         </button>
       ))}
     </Popover>

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { LANGUAGES, language, matching, t } from "./i18n";
 
 export const isMac = navigator.userAgent.includes("Mac");
 export const modifier = isMac ? "⌘" : "Ctrl+";
@@ -14,17 +15,17 @@ const ask = (text: string, initial?: string) => window.prompt(text, initial) || 
 export async function chooseFile(): Promise<string | null> {
   if (!inApp) return ask("Path of the file");
   return open({
-    title: "Open ObjectBox database",
+    title: t.openDatabase,
     filters: [
-      { name: "ObjectBox database", extensions: ["mdb"] },
-      { name: "All files", extensions: ["*"] },
+      { name: t.database, extensions: ["mdb"] },
+      { name: t.allFiles, extensions: ["*"] },
     ],
   });
 }
 
 export async function chooseFolder(): Promise<string | null> {
   if (!inApp) return ask("Path of the folder");
-  return open({ title: "Scan folder", directory: true });
+  return open({ title: t.scanFolder, directory: true });
 }
 
 export async function chooseTarget(name: string): Promise<string | null> {
@@ -53,6 +54,26 @@ export const launchFile = async () => (inApp ? invoke<string | null>("launch_fil
 export function setTitle(title: string) {
   document.title = title;
   if (inApp) void getCurrentWindow().setTitle(title);
+}
+
+/** The language of the system, if the app has it. */
+export async function systemLanguage() {
+  const code = inApp ? await invoke<string | null>("system_language") : null;
+  return matching(code ? [code] : navigator.languages);
+}
+
+/** Null follows the system. */
+export const setWindowTheme = async (theme: "light" | "dark" | null) =>
+  void (inApp && (await getCurrentWindow().setTheme(theme)));
+
+/** Shows the menu bar in the current language and with the current choices. */
+export async function updateMenu(theme: string) {
+  if (!inApp) return;
+  const choices = {
+    language: Object.entries(LANGUAGES).map(([code, { name }]) => [`language:${code}`, name, code === language]),
+    appearance: Object.entries(t.themes).map(([id, name]) => [`theme:${id}`, name, id === theme]),
+  };
+  await invoke("set_menu", { texts: t.menu, choices });
 }
 
 export function onMenu(run: (id: string) => void): () => void {

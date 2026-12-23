@@ -7,8 +7,9 @@ import { createPortal } from "react-dom";
 import { type Cell, call, cancel, type Column, failure, type Finished, newJob, type Opened } from "./api";
 import { editorSetup } from "./editor";
 import type { ExportSource } from "./ExportDialog";
-import { count, duration, isWhole } from "./format";
+import { duration, isWhole } from "./format";
 import { Grid, type GridColumn, type Row } from "./Grid";
+import { t } from "./i18n";
 import { modifier } from "./platform";
 import { RecordPanel } from "./Record";
 import { Button, Spinner, useLatest } from "./ui";
@@ -86,7 +87,7 @@ export function SqlView(props: {
       update({ done, rows: done.rows, columns: done.columns ?? [] });
     } catch (e) {
       const { message, offset, cancelled } = failure(e);
-      update({ error: cancelled ? "Query cancelled." : message });
+      update({ error: cancelled ? t.queryCancelled : message });
       if (offset !== undefined) {
         const at = Math.min((all ? 0 : from) + offset, view.state.doc.length);
         const word = /^[\w$]+/.exec(view.state.sliceDoc(at, at + 100))?.[0].length ?? 1;
@@ -182,7 +183,7 @@ export function SqlView(props: {
     const source = () =>
       canExport && result?.columns
         ? {
-            title: "query result",
+            title: t.queryResult,
             name: props.name,
             session: file.session,
             from: { tab: id },
@@ -207,19 +208,19 @@ export function SqlView(props: {
       <div className="bar">
         {running ? (
           <Button icon="x" onClick={() => cancel(running)}>
-            Cancel
+            {t.cancel}
           </Button>
         ) : (
-          <Button icon="play" primary onClick={() => void run.current()} title={`Run (${modifier}Enter)`}>
-            Run
+          <Button icon="play" primary onClick={() => void run.current()} title={`${t.run} (${modifier}Enter)`}>
+            {t.run}
           </Button>
         )}
         <Button icon="star" onClick={() => props.onSave(editor.current?.state.doc.toString() ?? "")}>
-          Save
+          {t.save}
         </Button>
         <span className="grow" />
         <Button icon="out" disabled={!canExport || !!running} onClick={() => props.onExport()}>
-          Export
+          {t.export}
         </Button>
       </div>
       <div className="body line">
@@ -236,39 +237,39 @@ export function SqlView(props: {
             onResize={(key, width) => setWidths((old) => ({ ...old, [key]: width }))}
           />
         )}
-        {!result && <div className="cover empty">Write a query and run it, or open one from History.</div>}
+        {!result && <div className="cover empty">{t.sqlHint}</div>}
         {result?.error && (
           <div className="cover empty err" role="alert">
             {result.error}
           </div>
         )}
-        {result?.done?.rows === 0 && <div className="cover empty">The query returned no rows.</div>}
+        {result?.done?.rows === 0 && <div className="cover empty">{t.noRowsReturned}</div>}
       </div>
       <div className="foot">
         {running ? (
           <>
             <Spinner />
             <span>
-              Running, {duration(Math.max(0, now - started.current))}
-              {rows > 0 && `, ${count(rows)} rows so far`}
+              {t.running(duration(Math.max(0, now - started.current)))}
+              {rows > 0 && ` · ${t.rowsSoFar(rows)}`}
             </span>
           </>
         ) : result?.done ? (
           <>
             <span>
-              {result.done.cut ? `First ${count(rows)} rows. Export to get all.` : `${count(rows)} rows`}
+              {result.done.cut ? t.firstRows(rows) : t.rows(rows)}
             </span>
             <span>{duration(result.done.ms)}</span>
             {result.done.slow && (
-              <span title="A column was too large for a lookup index, so every row needed a scan.">Slow join</span>
+              <span title={t.slowJoinHint}>{t.slowJoin}</span>
             )}
           </>
         ) : (
-          <span>Read-only</span>
+          <span>{t.readOnly}</span>
         )}
         <span className="grow" />
-        <button type="button" title="Switch time zone" onClick={props.onUtc}>
-          {utc ? "UTC" : "Local time"}
+        <button type="button" title={t.switchZone} onClick={props.onUtc}>
+          {utc ? "UTC" : t.localTime}
         </button>
       </div>
       {props.active &&
@@ -279,7 +280,7 @@ export function SqlView(props: {
         props.side &&
         createPortal(
           <RecordPanel
-            title={`Row ${count(current + 1)}`}
+            title={t.row(current + 1)}
             source={`${job}/${current}`}
             load={load}
             columns={result.columns}

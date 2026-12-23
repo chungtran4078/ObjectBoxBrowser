@@ -1,5 +1,6 @@
 // Requests to the Rust side. See `Request` in crates/obx-app/src/lib.rs.
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { translateError } from "./i18n/errors";
 
 export type Kind = "number" | "bool" | "date" | "datenano" | "text" | "list" | "bytes";
 
@@ -112,8 +113,8 @@ export type OnEvent = (event: any) => void;
 export type Request = { cmd: string } & Record<string, unknown>;
 
 export function failure(error: unknown): Failure {
-  if (error && typeof error === "object" && "message" in error) return error as Failure;
-  return { message: String(error) };
+  const found = error && typeof error === "object" && "message" in error ? (error as Failure) : { message: String(error) };
+  return { ...found, message: translateError(found.message) };
 }
 
 /** Runs a request. Rejects with a `Failure`. */

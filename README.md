@@ -16,6 +16,7 @@ Open a `data.mdb` file and look at the data. No Docker, no ObjectBox library, no
 - **History:** opened files and executed queries, with labels, saved queries and search. Reopening a file restores your tabs and filters.
 - **Folder scan:** finds every ObjectBox database below a folder.
 - **Export:** CSV and JSON, for all, filtered or selected rows and for query results.
+- **Languages:** English, Tiếng Việt, 简体中文, Русский and 日本語. Light and dark, or as the system.
 - **Large files:** made for hundreds of megabytes, see [performance](#performance).
 
 The app makes no network requests. Histories stay on your computer and can be cleared or switched off.
@@ -40,6 +41,7 @@ Drop a file or a folder on the window, or pass it on the command line. Shortcuts
 | Cmd Y, Ctrl H | Query history |
 | Cmd E | Export |
 | Cmd R | Load the file again |
+| Cmd , | Settings: language, light or dark |
 
 Every entity is a table with the names of its properties. Dates are numbers in SQL: milliseconds since 1970, or nanoseconds for `DateNano`. Lists are JSON text.
 
@@ -64,13 +66,13 @@ Measured in the real app on an Apple M4 Pro, with a 676 MB file of 700,000 small
 | Search 120,000 JSON texts | 0.2 s |
 | Join 700,000 with 120,000 rows and group them | 0.8 s |
 
-Memory, including the three helper processes of the system's web view, stays between 240 and 310 MB during this test. About 30 MB of it belongs to the app itself. A window that is left alone settles at about 140 MB. The size of the file hardly matters.
+Memory, including the three helper processes of the system's web view, stays between 240 and 310 MB during this test. About 30 MB of it belongs to the app itself. Many actions within a few seconds can push it to about 450 MB for a moment, until the web view cleans up. A window that is left alone after opening a file settles at about 140 MB. The size of the file hardly matters.
 
 `tools/app_check.py` repeats this measurement.
 
 ## Develop
 
-Needs Rust 1.93, Node.js 22, pnpm and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
+Needs Rust 1.93, Node.js 26, pnpm and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
 
 ```bash
 pnpm install

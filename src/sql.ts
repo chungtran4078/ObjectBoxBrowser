@@ -1,4 +1,5 @@
 import type { Column, Entity, Operator } from "./api";
+import { t } from "./i18n";
 
 export interface Filter {
   column: string;
@@ -16,41 +17,40 @@ export interface Condition {
   label: string;
 }
 
-const NULLS: Condition[] = [
-  { operator: "is_null", label: "is null" },
-  { operator: "is_not_null", label: "is not null" },
-];
-
 /** The conditions that make sense for a column. */
 export function conditions(column: Column): Condition[] {
+  const nulls: Condition[] = [
+    { operator: "is_null", label: t.isNull },
+    { operator: "is_not_null", label: t.isNotNull },
+  ];
   switch (column.kind) {
     case "text":
       return [
-        { operator: "contains", label: "contains" },
+        { operator: "contains", label: t.contains },
         { operator: "equals", label: "=" },
         { operator: "differs", label: "≠" },
-        ...NULLS,
+        ...nulls,
       ];
     case "list":
-      return [{ operator: "contains", label: "contains" }, ...NULLS];
+      return [{ operator: "contains", label: t.contains }, ...nulls];
     case "date":
     case "datenano":
       return [
-        { operator: "greater", label: "after" },
-        { operator: "less", label: "before" },
-        ...NULLS,
+        { operator: "greater", label: t.after },
+        { operator: "less", label: t.before },
+        ...nulls,
       ];
     case "bool":
-      return [{ operator: "equals", label: "=" }, ...NULLS];
+      return [{ operator: "equals", label: "=" }, ...nulls];
     case "bytes":
-      return NULLS;
+      return nulls;
     default:
       return [
         { operator: "equals", label: "=" },
         { operator: "differs", label: "≠" },
         { operator: "greater", label: ">" },
         { operator: "less", label: "<" },
-        ...NULLS,
+        ...nulls,
       ];
   }
 }

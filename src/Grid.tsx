@@ -1,7 +1,7 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Cell, Kind } from "./api";
 import { CellView, isNumeric } from "./Cell";
-import { count } from "./format";
+import { LanguageContext, t } from "./i18n";
 import { Icon, KindIcon } from "./icons";
 import { useLatest } from "./ui";
 
@@ -259,7 +259,7 @@ function Scrollbar(props: {
   return (
     <div className="track" style={{ height: view }} onPointerDown={press} aria-hidden="true">
       <div className={`thumb${dragging ? " on" : ""}`} style={{ height: thumb, transform: `translateY(${y}px)` }}>
-        {dragging && <span className="where">Row {count(Math.min(total, Math.floor(at / ROW) + 1))}</span>}
+        {dragging && <span className="where">{t.row(Math.min(total, Math.floor(at / ROW) + 1))}</span>}
       </div>
     </div>
   );
@@ -278,6 +278,7 @@ const GridRow = memo(function GridRow(props: {
   onSelect: Props["onSelect"];
 }) {
   const { index, values, columns } = props;
+  useContext(LanguageContext);
   return (
     <div
       className="row"
@@ -291,7 +292,7 @@ const GridRow = memo(function GridRow(props: {
         <label className="check" onClick={(e) => e.stopPropagation()}>
           <input
             type="checkbox"
-            aria-label={`Select row ${index + 1}`}
+            aria-label={t.selectRow(index + 1)}
             checked={props.isSelected}
             onChange={(e) =>
               values?.length && props.onSelect?.(index, values, (e.nativeEvent as MouseEvent).shiftKey)
@@ -390,7 +391,7 @@ function Header(
 
   return (
     <div className="head" role="row" aria-rowindex={1} style={{ gridTemplateColumns: props.template }}>
-      {props.select && <span role="columnheader" aria-label="Selection" />}
+      {props.select && <span role="columnheader" aria-label={t.selection} />}
       {columns.map((column, i) => {
         const sorted = sort?.column === column.key ? sort : null;
         return (
@@ -417,7 +418,7 @@ function Header(
             </button>
             <span
               className="edge"
-              title="Drag to resize, double-click to fit"
+              title={t.resizeHint}
               onPointerDown={(e) => resize(e, column)}
               onDoubleClick={() => fit(i)}
             />

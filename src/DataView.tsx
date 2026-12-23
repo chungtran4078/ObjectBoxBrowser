@@ -5,6 +5,7 @@ import type { ExportSource } from "./ExportDialog";
 import { describe, FilterForm } from "./FilterForm";
 import { count, duration } from "./format";
 import { Grid, type GridColumn, type Row } from "./Grid";
+import { t } from "./i18n";
 import { Icon, KindIcon } from "./icons";
 import { RecordPanel } from "./Record";
 import { conditions, type Filter, type Sort, toSql } from "./sql";
@@ -122,7 +123,7 @@ export function DataView(props: {
       (event: { rows: number }) => update({ rows: event.rows }),
     ).then(
       (done) => update({ rows: done.rows, done }),
-      (error) => update({ error: failure(error).cancelled ? "Stopped." : failure(error).message }),
+      (error) => update({ error: failure(error).cancelled ? t.stopped : failure(error).message }),
     );
     return () => {
       live = false;
@@ -225,18 +226,18 @@ export function DataView(props: {
           {entity.name}
         </h1>
         <span className="dim">
-          {view.filters.length && total !== undefined ? `${found || "…"} of ${count(total)}` : total !== undefined ? count(total) : found}
+          {view.filters.length && total !== undefined ? t.part(found || "…", count(total)) : total !== undefined ? count(total) : found}
         </span>
         {running && <Spinner />}
         <span className="grow" />
         <Button icon="filter" onClick={(at) => setAnchor({ at, show: "filter" })}>
-          Filter
+          {t.filter}
         </Button>
         <Button icon="cols" onClick={(at) => setAnchor({ at, show: "columns" })}>
-          <span className="opt">Columns</span>
+          <span className="opt">{t.columns}</span>
         </Button>
         <Button icon="out" primary disabled={!rows || running} onClick={() => props.onExport()}>
-          Export
+          {t.export}
         </Button>
       </div>
 
@@ -251,8 +252,8 @@ export function DataView(props: {
                 </button>
                 <button
                   type="button"
-                  aria-label={`Remove filter ${text} ${value}`}
-                  title="Remove filter"
+                  aria-label={`${t.removeFilter}: ${text} ${value}`}
+                  title={t.removeFilter}
                   onClick={() => setFilters(view.filters.filter((_, k) => k !== i))}
                 >
                   <Icon name="x" />
@@ -261,7 +262,7 @@ export function DataView(props: {
             );
           })}
           <button type="button" className="dim" onClick={() => setFilters([])}>
-            Clear all
+            {t.clearAll}
           </button>
         </div>
       )}
@@ -288,12 +289,12 @@ export function DataView(props: {
           <div className="cover empty">
             {view.filters.length ? (
               <>
-                No rows match these filters.
+                {t.noRowsMatch}
                 <br />
-                <Button onClick={() => setFilters([])}>Clear filters</Button>
+                <Button onClick={() => setFilters([])}>{t.clearFilters}</Button>
               </>
             ) : (
-              "This entity has no records."
+              t.entityHasNoRecords
             )}
           </div>
         )}
@@ -302,19 +303,19 @@ export function DataView(props: {
       <div className="foot">
         {selected.size > 0 ? (
           <>
-            <b>{count(selected.size)} selected</b>
+            <b>{t.selected(selected.size)}</b>
             <button type="button" onClick={() => props.onExport()}>
-              Export selected
+              {t.exportSelected}
             </button>
             <button type="button" onClick={() => setSelected(new Set())}>
-              Clear selection
+              {t.clearSelection}
             </button>
           </>
         ) : running ? (
           <>
-            <span>{rows ? `${count(rows)} rows so far` : "Reading"}</span>
+            <span>{rows ? t.rowsSoFar(rows) : t.reading}</span>
             <button type="button" onClick={() => cancel(job)}>
-              Stop
+              {t.stop}
             </button>
           </>
         ) : (
@@ -327,10 +328,10 @@ export function DataView(props: {
             props.onSql(toSql(entity, visible.map((c) => c.name), view.filters, view.sort), entity.name)
           }
         >
-          Open as SQL
+          {t.openAsSql}
         </button>
-        <button type="button" title="Switch time zone" onClick={props.onUtc}>
-          {utc ? "UTC" : "Local time"}
+        <button type="button" title={t.switchZone} onClick={props.onUtc}>
+          {utc ? "UTC" : t.localTime}
         </button>
       </div>
 
@@ -365,7 +366,7 @@ export function DataView(props: {
         />
       )}
       {anchor && shown === "columns" && (
-        <Popover at={anchor.at} label="Columns" onClose={close}>
+        <Popover at={anchor.at} label={t.columns} onClose={close}>
           {arranged.map((c) => (
             <label key={c.name}>
               <input
@@ -380,7 +381,7 @@ export function DataView(props: {
           <hr />
           <button type="button" onClick={() => props.onLayout({})}>
             <Icon name="refresh" />
-            Reset columns
+            {t.resetColumns}
           </button>
         </Popover>
       )}
@@ -397,7 +398,7 @@ export function DataView(props: {
               }}
             >
               <Icon name={descending ? "down" : "up"} />
-              Sort {descending ? "descending" : "ascending"}
+              {descending ? t.sortDescending : t.sortAscending}
             </button>
           ))}
           {view.sort?.column === shown.head && (
@@ -409,7 +410,7 @@ export function DataView(props: {
               }}
             >
               <Icon name="x" />
-              Remove sort
+              {t.removeSort}
             </button>
           )}
           <hr />
@@ -421,7 +422,7 @@ export function DataView(props: {
             }}
           >
             <Icon name="filter" />
-            Filter by {shown.head}
+            {t.filterBy(shown.head)}
           </button>
           <button
             type="button"
@@ -432,7 +433,7 @@ export function DataView(props: {
             }}
           >
             <Icon name="eye" />
-            Hide column
+            {t.hideColumn}
           </button>
         </Popover>
       )}
@@ -479,7 +480,7 @@ function GridRecord(props: {
   };
   return (
     <RecordPanel
-      title={`Record ${id}`}
+      title={t.recordId(id)}
       source={`${job}/${row}`}
       load={load}
       columns={columns}

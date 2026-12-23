@@ -1,6 +1,7 @@
-import { memo } from "react";
+import { memo, useContext } from "react";
 import type { Cell, Kind } from "./api";
 import { bytes, cellDate, digits } from "./format";
+import { LanguageContext, t } from "./i18n";
 
 export const isNumeric = (kind: Kind | null, cell: Cell) =>
   kind === "number" || (kind === null && (typeof cell === "number" || (typeof cell === "object" && cell !== null && "num" in cell)));
@@ -8,6 +9,7 @@ export const isNumeric = (kind: Kind | null, cell: Cell) =>
 /** A value on one line. */
 export const CellView = memo(function CellView(props: { kind: Kind | null; cell: Cell; utc: boolean }) {
   const { kind, cell } = props;
+  useContext(LanguageContext);
   if (cell === null || cell === undefined) return <span className="null">null</span>;
   const date = cellDate(kind, cell, props.utc);
   if (date) {
@@ -20,7 +22,7 @@ export const CellView = memo(function CellView(props: { kind: Kind | null; cell:
   if (typeof cell === "boolean") return <span className={cell ? "yes" : "no"}>{String(cell)}</span>;
   if (typeof cell === "number") return String(cell);
   // Without a space, an empty text looks like a missing cell.
-  if (typeof cell === "string") return cell || <span className="null">empty</span>;
+  if (typeof cell === "string") return cell || <span className="null">{t.emptyText}</span>;
   if ("num" in cell) return digits(cell);
   if ("text" in cell) {
     return (
@@ -41,7 +43,7 @@ export const CellView = memo(function CellView(props: { kind: Kind | null; cell:
     return (
       <>
         <span className="pill">
-          list <i>{cell.items}</i>
+          {t.list} <i>{cell.items}</i>
         </span>
         <span className="size">{bytes(cell.size)}</span>
       </>

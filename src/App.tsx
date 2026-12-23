@@ -4,6 +4,8 @@ import { call, type FileEntry, type Folder, type Opened, type QueryEntry } from 
 import type { Layout } from "./DataView";
 import { DEFAULTS, type ExportChoices, ExportDialog, type ExportSource } from "./ExportDialog";
 import { displayName } from "./format";
+import { CODES, isLanguage, LANGUAGES, type Language, LanguageContext, setLanguage, t } from "./i18n";
+import { translateError } from "./i18n/errors";
 import { Palette, type Target } from "./Palette";
 import {
   chooseFile,
@@ -14,8 +16,12 @@ import {
   onMenu,
   openRepository,
   setTitle,
+  systemLanguage,
+  updateMenu,
 } from "./platform";
+import { Settings, settingsPlace } from "./Settings";
 import { type Scan, scanFolder, Start } from "./Start";
+import { isTheme, setTheme, type Theme, THEMES } from "./theme";
 import { Button, report, toast, Toaster, useLatest } from "./ui";
 import { Workspace, type WorkspaceActions } from "./Workspace";
 
@@ -29,6 +35,7 @@ const SHORTCUTS: Record<string, string> = {
   r: "reload",
   t: "new_sql",
   w: "close",
+  ",": "settings",
 };
 
 export function App() {
@@ -44,6 +51,10 @@ export function App() {
   const [layouts, setLayouts] = useState<Record<string, Layout>>({});
   const [choices, setChoices] = useState<ExportChoices>(DEFAULTS);
   const [utc, setUtc] = useState(false);
+  /** Drawing again shows the texts of the new language. */
+  const [language, setShownLanguage] = useState<Language>("en");
+  const [theme, setShownTheme] = useState<Theme>("system");
+  const [settingsAt, setSettingsAt] = useState<HTMLElement | null>(null);
   const [dialog, setDialog] = useState<"about" | { targets: Target[] } | { source: ExportSource } | null>(null);
   const [ready, setReady] = useState(false);
   const exportSource = useRef<(() => ExportSource | null) | null>(null);
@@ -89,7 +100,7 @@ export function App() {
         return void call({ cmd: "close", session: next.session }).catch(() => {});
       }
       setFile(next);
-      toast(next.version === file.version ? "Nothing changed since the last load." : "Reloaded");
+      toast(next.version === file.version ? t.nothingChanged : t.reloaded);
     } catch (error) {
       report(error);
     } finally {
@@ -97,7 +108,7 @@ export function App() {
     }
   };
   const startScan = async (path: string) => {
-    if (scan) return toast("Another scan is still running.");
+    if (scan) return toast(t.otherScan);
     setStartTab("folders");
     if (file) await leave();
     await scanFolder(path, setScan);
@@ -114,8 +125,8 @@ export function App() {
   });
   const startExport = (format?: "csv" | "json") => {
     const source = exportSource.current?.();
-    if (source?.running) return toast("The rows are still loading. Try again when they are complete.");
-    if (!source?.rows) return toast("There are no rows to export here.");
+    if (source?.running) return toast(t.stillLoading);
+    if (!source?.rows) return toast(t.noRowsToExport);
     if (format) changeChoices({ ...choices, format });
     setDialog({ source });
   };
@@ -138,6 +149,27 @@ export function App() {
     call({ cmd: "set", key: "utc", value: !utc }).catch(() => {});
   };
 
+  const showLanguage = (next: Language) => {
+    setLanguage(next);
+    setShownLanguage(next);
+  };
+  const changeLanguage = (next: Language) => {
+    showLanguage(next);
+    call({ cmd: "set", key: "language", value: next }).catch(report);
+  };
+
+  const showTheme = (next: Theme) => {
+    setShownTheme(next);
+    setTheme(next).catch(report);
+  };
+  const changeTheme = (next: Theme) => {
+    showTheme(next);
+    call({ cmd: "set", key: "theme", value: next }).catch(report);
+  };
+  useEffect(() => {
+    if (ready) updateMenu(theme).catch(report);
+  }, [ready, language, theme]);
+
   const openPalette = async () => {
     const targets = workspace.current?.targets() ?? [];
     const queries = file
@@ -146,7 +178,7 @@ export function App() {
     const action = (icon: Target["icon"], text: string, id: string): Target => ({
       icon,
       text,
-      hint: "Action",
+      hint: t.action,
       run: () => perform.current(id),
     });
     setDialog({
@@ -157,7 +189,7 @@ export function App() {
           .map((q): Target => ({
             icon: "sql",
             text: q.name,
-            hint: "Saved query",
+            hint: t.savedQuery,
             more: q.sql,
             run: () => workspace.current?.openQuery(q),
           })),
@@ -166,22 +198,38 @@ export function App() {
           .map((f): Target => ({
             icon: "box",
             text: displayName(f),
-            hint: "File",
+            hint: t.file,
             more: f.path,
             run: () => void open.current(f.path),
           })),
         ...(file
           ? [
-              { ...action("out", "Export as CSV", ""), run: () => startExport("csv") },
-              { ...action("out", "Export as JSON", ""), run: () => startExport("json") },
-              action("plus", "New SQL tab", "new_sql"),
-              action("clock", "Query history", "history"),
-              action("refresh", "Reload file", "reload"),
+              { ...action("out", t.exportAs("CSV"), ""), run: () => startExport("csv") },
+              { ...action("out", t.exportAs("JSON"), ""), run: () => startExport("json") },
+              action("plus", t.newSqlTab, "new_sql"),
+              action("clock", t.queryHistory, "history"),
+              action("refresh", t.reloadFile, "reload"),
             ]
           : []),
-        action("box", "Open file", "open"),
-        action("folder", "Scan folder", "scan"),
-        action("info", `About ${NAME}`, "about"),
+        action("box", t.openFile, "open"),
+        action("folder", t.scanFolder, "scan"),
+        action("gear", t.settings, "settings"),
+        action("info", t.about, "about"),
+        ...THEMES.filter((id) => id !== theme).map((id): Target => ({
+          icon: "gear",
+          text: t.themes[id],
+          hint: t.appearance,
+          more: t.appearance,
+          run: () => changeTheme(id),
+        })),
+        ...CODES.filter((code) => code !== language).map((code): Target => ({
+          icon: "globe",
+          text: LANGUAGES[code].name,
+          hint: t.language,
+          // So that the word for language finds them, in any language.
+          more: CODES.map((c) => LANGUAGES[c].texts.language).join(" "),
+          run: () => changeLanguage(code),
+        })),
       ],
     });
   };
@@ -197,9 +245,14 @@ export function App() {
     perform.current(id);
   });
   const perform = useLatest((id: string) => {
+    const [kind, code] = id.split(":");
+    if (kind === "language" && isLanguage(code)) return changeLanguage(code);
+    if (kind === "theme" && isTheme(code)) return changeTheme(code);
     switch (id) {
       case "about":
         return setDialog("about");
+      case "settings":
+        return setSettingsAt(settingsAt ? null : settingsPlace());
       case "repository":
         return void openRepository().catch(report);
       case "palette":
@@ -232,6 +285,10 @@ export function App() {
       setting<Record<string, Layout>>("layouts", setLayouts),
       setting<Partial<ExportChoices>>("export", (value) => setChoices({ ...DEFAULTS, ...value })),
       setting<boolean>("utc", setUtc),
+      setting<unknown>("theme", (value) => isTheme(value) && showTheme(value)),
+      Promise.all([call<unknown>({ cmd: "setting", key: "language" }), systemLanguage()]).then(([chosen, system]) =>
+        showLanguage(isLanguage(chosen) ? chosen : system),
+      ),
     ];
     void Promise.all(settings)
       .catch(report)
@@ -249,7 +306,9 @@ export function App() {
       }),
     ];
     const key = (e: KeyboardEvent) => {
-      const id = SHORTCUTS[e.key.toLowerCase()];
+      // On keyboards with other letters, such as Russian ones, the place of the key counts.
+      const letter = /^[a-z,]$/i.test(e.key) ? e.key : e.code.replace("Key", "").replace("Comma", ",");
+      const id = SHORTCUTS[letter.toLowerCase()];
       if (!id || !(isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey) || e.altKey || e.shiftKey) return;
       e.preventDefault();
       act.current(id);
@@ -267,11 +326,11 @@ export function App() {
 
   if (!ready) return <Toaster />;
   return (
-    <>
+    <LanguageContext value={language}>
       {notice && (
         <div className="notice" role="alert">
-          <span className="grow">{notice}</span>
-          <Button onClick={() => setNotice(null)}>Close</Button>
+          <span className="grow">{translateError(notice)}</span>
+          <Button onClick={() => setNotice(null)}>{t.close}</Button>
         </div>
       )}
       {file ? (
@@ -289,6 +348,7 @@ export function App() {
           onLayout={changeLayout}
           utc={utc}
           onUtc={changeUtc}
+          onSettings={setSettingsAt}
         />
       ) : (
         <Start
@@ -302,9 +362,23 @@ export function App() {
           onOpen={(path) => void open.current(path)}
           onScan={(path) => void startScan(path)}
           onChanged={reload}
+          onSettings={setSettingsAt}
         />
       )}
-      {file && dropping && <div className="drop-cover">Drop to open</div>}
+      {file && dropping && <div className="drop-cover">{t.dropToOpen}</div>}
+      {settingsAt && (
+        <Settings
+          at={settingsAt}
+          theme={theme}
+          onTheme={changeTheme}
+          onLanguage={changeLanguage}
+          onAbout={() => {
+            setSettingsAt(null);
+            setDialog("about");
+          }}
+          onClose={() => setSettingsAt(null)}
+        />
+      )}
       {dialog === "about" && <About version={version} onClose={() => setDialog(null)} />}
       {dialog && typeof dialog === "object" && "targets" in dialog && (
         <Palette targets={dialog.targets} onClose={() => setDialog(null)} />
@@ -318,6 +392,6 @@ export function App() {
         />
       )}
       <Toaster />
-    </>
+    </LanguageContext>
   );
 }

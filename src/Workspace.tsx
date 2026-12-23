@@ -2,11 +2,14 @@ import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } fro
 import { call, cancel, failure, newJob, type Opened, type QueryEntry } from "./api";
 import { DataView, type Layout, type View } from "./DataView";
 import type { ExportSource } from "./ExportDialog";
-import { count, displayName, plural, shortPath } from "./format";
+import { count, displayName, shortPath } from "./format";
 import { HistoryPanel } from "./History";
+import { t } from "./i18n";
+import { translateError } from "./i18n/errors";
 import { Icon } from "./icons";
 import type { Target } from "./Palette";
 import { isMac, modifier } from "./platform";
+import { SettingsButton } from "./Settings";
 import { SqlView } from "./SqlView";
 import { Button, IconButton, report, Search, toast, useLatest } from "./ui";
 
@@ -53,12 +56,13 @@ export function Workspace(props: {
   onLayout: (entity: string, layout: Layout) => void;
   utc: boolean;
   onUtc: () => void;
+  onSettings: (at: HTMLElement) => void;
 }) {
   const { file, utc } = props;
   const saved = useRef((file.state ?? {}) as Saved);
   const [entityName, setEntityName] = useState(saved.current.entity);
   const [views, setViews] = useState<Record<string, View>>(saved.current.views ?? {});
-  const [open, setOpen] = useState<Tab[]>(() => (saved.current.tabs ?? []).map((t) => newTab(t.sql, t.name)));
+  const [open, setOpen] = useState<Tab[]>(() => (saved.current.tabs ?? []).map((tab) => newTab(tab.sql, tab.name)));
   const [front, setFront] = useState<string | null>(() => open[saved.current.tab ?? -1]?.id ?? null);
   const [known, setKnown] = useState(new Map<number, number | string>());
   const [find, setFind] = useState("");
@@ -75,7 +79,7 @@ export function Workspace(props: {
     const show = () => live && setKnown(new Map(all));
     const timer = setInterval(show, 60);
     call({ cmd: "count", session: file.session, job }, (e: { entity: number; count?: number; error?: string }) =>
-      all.set(e.entity, e.count ?? e.error ?? ""),
+      all.set(e.entity, e.count ?? translateError(e.error ?? "")),
     )
       .catch((error) => failure(error).cancelled || report(error))
       .finally(() => {
@@ -117,7 +121,7 @@ export function Workspace(props: {
 
   const state: Saved = {
     entity: entityName,
-    tab: front === null ? null : open.findIndex((t) => t.id === front),
+    tab: front === null ? null : open.findIndex((tab) => tab.id === front),
     tabs: open.map(({ name, sql }) => ({ name, sql })),
     views: Object.fromEntries(Object.entries(views).filter(([, v]) => v.filters.length || v.sort)),
   };
@@ -144,14 +148,14 @@ export function Workspace(props: {
 
   const openTab = (sql: string, name?: string, autorun = false) => {
     let number = 1;
-    while (open.some((t) => t.name === `SQL ${number}`)) number++;
+    while (open.some((tab) => tab.name === `SQL ${number}`)) number++;
     const tab = newTab(sql, name || `SQL ${number}`, autorun);
     setOpen((old) => [...old, tab]);
     setFront(tab.id);
   };
   const closeTab = (id: string) => {
-    const at = open.findIndex((t) => t.id === id);
-    setOpen(open.filter((t) => t.id !== id));
+    const at = open.findIndex((tab) => tab.id === id);
+    setOpen(open.filter((tab) => tab.id !== id));
     if (front === id) setFront((open[at + 1] ?? open[at - 1])?.id ?? null);
   };
   const openEntity = (name: string) => {
@@ -159,13 +163,13 @@ export function Workspace(props: {
     setFront(null);
   };
   const save = async (sql: string) => {
-    if (!sql.trim()) return toast("Write a query first.");
+    if (!sql.trim()) return toast(t.writeFirst);
     try {
       const id = await call<number>({ cmd: "save_query", path: file.path, sql });
       setRan((n) => n + 1);
       setPanel("history");
       setUnnamed(id);
-      toast("Saved. Give it a name.");
+      toast(t.savedNameIt);
     } catch (error) {
       report(error);
     }
@@ -187,7 +191,7 @@ export function Workspace(props: {
         .map(({ entity, index }) => ({
           icon: "table",
           text: entity.name,
-          hint: typeof known.get(index) === "number" ? plural(known.get(index) as number, "row") : "Entity",
+          hint: typeof known.get(index) === "number" ? t.rows(known.get(index) as number) : t.entity,
           run: () => openEntity(entity.name),
         })),
   };
@@ -200,36 +204,37 @@ export function Workspace(props: {
   return (
     <>
       <header className="top">
-        <button type="button" className="file" title={`${file.path}\nOpen another file`} onClick={props.onLeave}>
+        <button type="button" className="file" title={`${file.path}\n${t.openAnother}`} onClick={props.onLeave}>
           <Icon name="box" />
           <b className="cut">{displayName(file)}</b>
           {file.label && <span className="dim cut opt">{shortPath(file.path)}</span>}
         </button>
-        <IconButton icon="refresh" title={`Reload file (${modifier}R)`} disabled={props.reloading} onClick={props.onReload} />
+        <IconButton icon="refresh" title={`${t.reloadFile} (${modifier}R)`} disabled={props.reloading} onClick={props.onReload} />
         <button type="button" className="seek" onClick={props.onPalette}>
           <Icon name="search" />
-          <span className="grow cut">Go to entity, file or query</span>
+          <span className="grow cut">{t.goToHint}</span>
           <kbd>{modifier}K</kbd>
         </button>
         <Button
           icon="clock"
-          title={`Query history (${modifier}${isMac ? "Y" : "H"})`}
+          title={`${t.queryHistory} (${modifier}${isMac ? "Y" : "H"})`}
           on={panel === "history"}
           onClick={actions.toggleHistory}
         >
-          History
+          {t.history}
         </Button>
+        <SettingsButton onClick={props.onSettings} />
       </header>
       <div className="work">
-        <nav className="side" aria-label="Entities">
-          <Search label="Search entities" value={find} onChange={setFind} />
+        <nav className="side" aria-label={t.entityList}>
+          <Search label={t.searchEntities} value={find} onChange={setFind} />
           <h2>
-            <span className="grow">{plural(listed.length, "entity", "entities")}</span>
+            <span className="grow">{t.entities(listed.length)}</span>
             {hidden > 0 && (
               <IconButton
                 icon={showEmpty ? "all" : "eye"}
                 on={showEmpty}
-                title={showEmpty ? "Hide empty entities" : `Show ${count(hidden)} empty entities`}
+                title={showEmpty ? t.hideEmpty : t.showEmpty(hidden)}
                 onClick={() => setShowEmpty(!showEmpty)}
               />
             )}
@@ -249,7 +254,7 @@ export function Workspace(props: {
                   <span className={`grow cut${number === 0 ? " dim" : ""}`}>{entity.name}</span>
                   {typeof number === "string" ? (
                     <span className="err" title={number}>
-                      Damaged
+                      {t.damaged}
                     </span>
                   ) : (
                     <span className="n">{number === undefined ? "" : count(number)}</span>
@@ -258,7 +263,7 @@ export function Workspace(props: {
               );
             })}
             {!listed.length && (
-              <p className="empty">{wanted ? "No entity matches." : "This file has no records."}</p>
+              <p className="empty">{wanted ? t.noEntityMatches : t.fileHasNoRecords}</p>
             )}
           </div>
         </nav>
@@ -268,7 +273,7 @@ export function Workspace(props: {
             <div className={`tab${front === null ? " on" : ""}`}>
               <button type="button" aria-pressed={front === null} onClick={() => setFront(null)}>
                 <Icon name="table" />
-                Data
+                {t.data}
               </button>
             </div>
             {open.map((tab) => (
@@ -277,13 +282,13 @@ export function Workspace(props: {
                   <Icon name="sql" />
                   <span className="cut">{tab.name}</span>
                 </button>
-                <button type="button" className="x" aria-label={`Close ${tab.name}`} onClick={() => closeTab(tab.id)}>
+                <button type="button" className="x" aria-label={t.closeTab(tab.name)} onClick={() => closeTab(tab.id)}>
                   <Icon name="x" />
                 </button>
               </div>
             ))}
             <div className="tab">
-              <button type="button" title={`New SQL tab (${modifier}T)`} onClick={() => openTab("")}>
+              <button type="button" title={`${t.newSqlTab} (${modifier}T)`} onClick={() => openTab("")}>
                 <Icon name="plus" />
                 SQL
               </button>
@@ -311,7 +316,7 @@ export function Workspace(props: {
                 exportSource={props.exportSource}
               />
             ) : (
-              <div className="cover empty">This file has no entities.</div>
+              <div className="cover empty">{t.fileHasNoEntities}</div>
             )}
             {open.map((tab) => (
               <SqlView
@@ -322,7 +327,7 @@ export function Workspace(props: {
                 initial={tab.sql}
                 autorun={!!tab.autorun}
                 onChange={(sql) =>
-                  setOpen((old) => old.map((t) => (t.id === tab.id ? { ...t, sql, autorun: false } : t)))
+                  setOpen((old) => old.map((o) => (o.id === tab.id ? { ...o, sql, autorun: false } : o)))
                 }
                 onRan={() => setRan((n) => n + 1)}
                 onSave={save}

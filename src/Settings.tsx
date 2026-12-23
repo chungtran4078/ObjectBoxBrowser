@@ -1,0 +1,51 @@
+import { CODES, LANGUAGES, type Language, language, t } from "./i18n";
+import { Icon } from "./icons";
+import { modifier } from "./platform";
+import { Select } from "./Select";
+import { type Theme, THEMES } from "./theme";
+import { Choice, IconButton, Popover } from "./ui";
+
+/** Sits in the top right corner of every screen. */
+export const SettingsButton = (props: { onClick: (at: HTMLElement) => void }) => (
+  <span className="settings-button">
+    <IconButton icon="gear" title={`${t.settings} (${modifier},)`} onClick={props.onClick} />
+  </span>
+);
+
+/** The place where the settings open, also without a click on the button. */
+export const settingsPlace = () => document.querySelector<HTMLElement>(".settings-button button");
+
+export function Settings(props: {
+  at: HTMLElement;
+  theme: Theme;
+  onTheme: (theme: Theme) => void;
+  onLanguage: (language: Language) => void;
+  onAbout: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Popover at={props.at} label={t.settings} onClose={props.onClose}>
+      <div className="form settings">
+        <span className="dim">{t.language}</span>
+        <Select
+          label={t.language}
+          value={language}
+          options={CODES.map((code) => ({ value: code, text: LANGUAGES[code].name, icon: <Icon name="globe" /> }))}
+          onChange={props.onLanguage}
+        />
+        <span className="dim">{t.appearance}</span>
+        <Choice
+          label={t.appearance}
+          value={props.theme}
+          options={THEMES.map((theme) => [theme, t.themes[theme]])}
+          onChange={props.onTheme}
+        />
+      </div>
+      <hr />
+      <button type="button" onClick={props.onAbout}>
+        <Icon name="info" />
+        {t.about}
+      </button>
+    </Popover>
+  );
+}
