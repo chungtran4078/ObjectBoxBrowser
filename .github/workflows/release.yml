@@ -15,9 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Builds for both chips. GitHub often has no free ARM machines for macOS.
+          - os: macos-15-intel
             args: --target aarch64-apple-darwin
-          - os: macos-latest
+          - os: macos-15-intel
             args: --target x86_64-apple-darwin
           - os: windows-latest
           - os: ubuntu-22.04
