@@ -1,11 +1,13 @@
 //! An open file: its private copy, the grid and the SQL tabs.
 use crate::cell::{from_sqlite, full, kind_name, short};
+use crate::edit::{has_unknown_type, locked};
 use crate::filter::{self, Filter, Sort};
+use crate::input::is_editable;
 use crate::jobs::Job;
 use crate::snapshot::{Snapshot, Snapshots};
 use crate::{Emit, Error, Result, lock};
 use obx_sql::obx_reader::lmdb::Env;
-use obx_sql::obx_reader::{Entity, Records, Value, decode};
+use obx_sql::obx_reader::{Database, Entity, Records, Value, decode};
 use obx_sql::rusqlite::params_from_iter;
 use obx_sql::{Kind, SqlConnection, SqlDatabase};
 use serde::Serialize;
@@ -36,7 +38,7 @@ pub struct Session {
     grid: Mutex<Arc<Grid>>,
     tabs: Mutex<HashMap<String, Arc<Tab>>>,
     // Dropped last: the fields above have the copy open.
-    _snapshot: Snapshot,
+    snapshot: Snapshot,
 }
 
 /// The matching IDs of the entity in view, in display order.
@@ -66,6 +68,10 @@ pub struct EntityInfo {
     pub original: String,
     /// Known at once, while counting may take a moment.
     pub empty: bool,
+    /// Why no record can be changed: `sync` or `time_series`.
+    pub locked: Option<&'static str>,
+    /// Records can be deleted, but not updated.
+    pub fixed: bool,
     pub columns: Vec<Column>,
 }
 
@@ -75,6 +81,8 @@ pub struct Column {
     /// None for computed columns.
     pub kind: Option<&'static str>,
     pub id: bool,
+    /// Can be edited. For IDs: can be chosen for new records.
+    pub editable: bool,
 }
 
 #[derive(Serialize)]
@@ -148,7 +156,7 @@ impl Session {
             grid: Mutex::default(),
             tabs: Mutex::default(),
             db,
-            _snapshot: snapshot,
+            snapshot,
         })
     }
 
@@ -158,11 +166,18 @@ impl Session {
             name: table.name.clone(),
             original: entity.name.clone(),
             empty: self.is_empty(entity),
+            locked: locked(entity),
+            fixed: has_unknown_type(entity),
             columns: (table.columns.iter().zip(&entity.properties).zip(&self.kinds[i]))
                 .map(|((name, property), kind)| Column {
                     name: name.clone(),
                     kind: Some(kind_name(*kind)),
                     id: property.is_id(),
+                    editable: if property.is_id() {
+                        property.is_assignable()
+                    } else {
+                        is_editable(property)
+                    },
                 })
                 .collect(),
         });
@@ -191,7 +206,20 @@ impl Session {
         Ok(counts)
     }
 
-    fn entity(&self, index: usize) -> Result<&Entity> {
+    pub fn database(&self) -> &Database {
+        self.db.database()
+    }
+
+    pub fn kinds(&self, entity: usize) -> &[Kind] {
+        &self.kinds[entity]
+    }
+
+    /// The private copy that the session reads.
+    pub fn copy_path(&self) -> &Path {
+        self.snapshot.path()
+    }
+
+    pub fn entity(&self, index: usize) -> Result<&Entity> {
         let entity = self.db.database().entities().get(index);
         entity.ok_or_else(|| Error::new("This entity does not exist."))
     }
@@ -294,6 +322,7 @@ impl Session {
                 name: name.clone(),
                 kind: kind.map(kind_name),
                 id: false,
+                editable: false,
             });
             let info: Vec<_> = info.collect();
             emit(json!({ "columns": info }));

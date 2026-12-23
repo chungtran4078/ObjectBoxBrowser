@@ -2719,6 +2719,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "obx-sql",
+ "obx-writer",
  "reflink-copy",
  "serde",
  "serde_json",

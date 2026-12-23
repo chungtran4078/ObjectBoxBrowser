@@ -56,7 +56,8 @@ impl Snapshots {
     }
 }
 
-fn last_change(source: &Path) -> Result<u64> {
+/// The number of the last transaction in a file.
+pub(crate) fn last_change(source: &Path) -> Result<u64> {
     Ok(Env::open(source)?.txn_id())
 }
 

@@ -10,13 +10,16 @@ pub struct Error {
     pub offset: Option<usize>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub cancelled: bool,
+    /// The key of the change that failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change: Option<String>,
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 impl Error {
     pub fn new(message: impl Into<String>) -> Self {
-        Error { message: message.into(), offset: None, cancelled: false }
+        Error { message: message.into(), offset: None, cancelled: false, change: None }
     }
 
     pub fn cancelled() -> Self {

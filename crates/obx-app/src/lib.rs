@@ -1,9 +1,12 @@
 //! Everything the app does, without a window. The interface sends requests as JSON.
+mod backup;
 mod cell;
 mod dates;
+mod edit;
 mod error;
 mod export;
 mod filter;
+mod input;
 mod jobs;
 mod scan;
 mod session;
@@ -12,9 +15,12 @@ mod store;
 
 pub use error::{Error, Result};
 
+use backup::Backups;
+use edit::Change;
 use export::Options;
 use filter::{Filter, Sort};
 use jobs::Jobs;
+use obx_writer::Library;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use session::{Session, Source};
@@ -30,6 +36,16 @@ use store::{FileChange, Outcome, QueryChange, Store};
 /// Receives progress while a request runs.
 pub type Emit<'a> = &'a (dyn Fn(Json) + Sync);
 
+/// The setting with the path of the ObjectBox library.
+const LIBRARY: &str = "library";
+/// Where the install script of ObjectBox and package managers put it.
+const COMMON_PLACES: [&str; 4] = [
+    "/usr/local/lib/libobjectbox.dylib",
+    "/opt/homebrew/lib/libobjectbox.dylib",
+    "/usr/local/lib/libobjectbox.so",
+    "/usr/lib/libobjectbox.so",
+];
+
 /// A panic in one request must not block the others.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -42,6 +58,10 @@ pub struct App {
     notice: Mutex<Option<String>>,
     sessions: Mutex<(u32, HashMap<u32, Arc<Session>>)>,
     jobs: Jobs,
+    backups: Backups,
+    library: Mutex<Option<(PathBuf, Arc<Library>)>>,
+    /// Held while a user's file is changed.
+    writing: Mutex<()>,
 }
 
 #[derive(Deserialize)]
@@ -177,6 +197,35 @@ enum Request {
         key: String,
         value: Json,
     },
+    /// The ObjectBox library for changing files, or where one was found.
+    Library,
+    SetLibrary {
+        path: PathBuf,
+    },
+    CheckChanges {
+        session: u32,
+        job: String,
+        changes: Vec<Change>,
+    },
+    ApplyChanges {
+        session: u32,
+        job: String,
+        changes: Vec<Change>,
+        target: edit::Target,
+        /// Also while another program has the file open.
+        #[serde(default)]
+        force: bool,
+    },
+    Backups {
+        path: Option<String>,
+    },
+    RestoreBackup {
+        id: String,
+    },
+    DeleteBackup {
+        id: String,
+    },
+    DeleteBackups,
 }
 
 #[derive(Deserialize)]
@@ -208,6 +257,11 @@ fn id(text: &str) -> Result<i64> {
     text.parse().map_err(|_| Error::new("This is not an ID."))
 }
 
+/// The answer if another program has the file open.
+fn in_use(user: &obx_writer::User) -> Json {
+    json!({ "inUse": { "pid": user.pid, "name": user.name } })
+}
+
 fn answer(value: impl Serialize) -> Result<String> {
     Ok(serde_json::to_string(&value)?)
 }
@@ -222,6 +276,9 @@ impl App {
             notice: Mutex::new(notice),
             sessions: Mutex::default(),
             jobs: Jobs::default(),
+            backups: Backups::new(data.join("backups")),
+            library: Mutex::default(),
+            writing: Mutex::default(),
         })
     }
 
@@ -242,7 +299,7 @@ impl App {
         session.ok_or_else(|| Error::new("This file is closed."))
     }
 
-    fn open(&self, path: &Path) -> Result<String> {
+    fn open(&self, path: &Path) -> Result<Json> {
         let path = real_path(path)?;
         let size = fs::metadata(&path)?.len();
         let session = Session::open(&self.snapshots, &path)?;
@@ -263,7 +320,73 @@ impl App {
         sessions.1.insert(id, Arc::new(session));
         let mut info = info;
         info["session"] = json!(id);
-        answer(info)
+        Ok(info)
+    }
+
+    /// Loads the library that the user chose.
+    fn library(&self) -> Result<Arc<Library>> {
+        let path = lock(&self.store).setting(LIBRARY)?;
+        let path = path.as_str().map(PathBuf::from);
+        let path = path.ok_or_else(|| Error::new("Choose an ObjectBox library first."))?;
+        self.load_library(path)
+    }
+
+    fn load_library(&self, path: PathBuf) -> Result<Arc<Library>> {
+        let mut loaded = lock(&self.library);
+        if let Some((from, library)) = &*loaded
+            && *from == path
+        {
+            return Ok(library.clone());
+        }
+        let library = Library::load(&path).map(Arc::new);
+        let library = library.map_err(|error| Error::new(error.message))?;
+        *loaded = Some((path, library.clone()));
+        Ok(library)
+    }
+
+    fn apply(
+        &self,
+        id: u32,
+        job: &str,
+        changes: &[Change],
+        target: &edit::Target,
+        force: bool,
+        emit: Emit,
+    ) -> Result<Json> {
+        let session = self.session(id)?;
+        let library = self.library()?;
+        let _writing = lock(&self.writing);
+        let job = self.jobs.start(job);
+        let context = edit::Context {
+            session: &session,
+            library: &library,
+            backups: &self.backups,
+            job: &job,
+            emit,
+        };
+        let done = match context.apply(changes, target, force)? {
+            edit::Outcome::InUse(user) => return Ok(in_use(&user)),
+            edit::Outcome::Conflicts(keys) => return Ok(json!({ "conflicts": keys })),
+            edit::Outcome::Done(done) => done,
+        };
+        let mut answer =
+            json!({ "path": text(&done.path), "ids": done.ids, "backup": done.backup });
+        if let edit::Target::This = target {
+            // From here on the file is changed, so a problem must not look like a failure to apply.
+            match self.open(&done.path) {
+                Ok(opened) => {
+                    let new =
+                        opened["session"].as_u64().and_then(|id| self.session(id as u32).ok());
+                    answer["verified"] = json!(
+                        new.is_some_and(|new| done.expected.is_met(new.database(), new.version))
+                    );
+                    answer["opened"] = opened;
+                    lock(&self.sessions).1.remove(&id);
+                }
+                Err(_) => answer["verified"] = json!(false),
+            }
+        }
+        Ok(answer)
     }
 
     fn run_sql(&self, session: u32, tab: &str, job: &str, sql: &str, emit: Emit) -> Result<String> {
@@ -316,12 +439,12 @@ impl App {
                     json!({ "folder": text(&path) })
                 })
             }
-            Request::Open { path } => self.open(&path),
+            Request::Open { path } => answer(self.open(&path)?),
             Request::Refresh { session } => {
                 let path = self.session(session)?.source.clone();
                 let opened = self.open(&path)?;
                 lock(&self.sessions).1.remove(&session);
-                Ok(opened)
+                answer(opened)
             }
             Request::Close { session } => {
                 let closed = lock(&self.sessions).1.remove(&session);
@@ -398,7 +521,43 @@ impl App {
             Request::ForgetQuery { id } => answer(store().forget_query(id)?),
             Request::Clear { what } => answer(store().clear(&what)?),
             Request::Setting { key } => answer(store().setting(&key)?),
+            // Loading a library runs its code, so only `SetLibrary` may choose one.
+            Request::Set { key, .. } if key == LIBRARY => Err(Error::new("Not possible.")),
             Request::Set { key, value } => answer(store().set(&key, &value)?),
+            Request::Library => {
+                let path = store().setting(LIBRARY)?;
+                let found = COMMON_PLACES.iter().find(|path| Path::new(path).is_file());
+                if path.is_null() {
+                    return answer(json!({ "path": null, "found": found }));
+                }
+                answer(match self.library() {
+                    Ok(library) => json!({ "path": path, "version": library.release() }),
+                    Err(error) => json!({ "path": path, "found": found, "error": error.message }),
+                })
+            }
+            Request::SetLibrary { path } => {
+                let library = self.load_library(path.clone())?;
+                store().set(LIBRARY, &json!(text(&path)))?;
+                answer(json!({ "path": text(&path), "version": library.release() }))
+            }
+            Request::CheckChanges { session, job, changes } => {
+                let session = self.session(session)?;
+                answer(edit::check(&session, &changes, &self.jobs.start(&job))?)
+            }
+            Request::ApplyChanges { session, job, changes, target, force } => {
+                answer(self.apply(session, &job, &changes, &target, force, emit)?)
+            }
+            Request::Backups { path } => answer(self.backups.list(path.as_deref())),
+            Request::RestoreBackup { id } => {
+                let _writing = lock(&self.writing);
+                let source = self.backups.get(&id)?.source().to_owned();
+                if let Some(user) = obx_writer::user_of(&source) {
+                    return answer(in_use(&user));
+                }
+                answer(json!({ "path": text(&self.backups.restore(&id)?) }))
+            }
+            Request::DeleteBackup { id } => answer(self.backups.remove(&id)?),
+            Request::DeleteBackups => answer(self.backups.remove_all()?),
         }
     }
 }
