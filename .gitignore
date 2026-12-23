@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Build output and local tools
+/target/
+/.venv/
+
+# Local databases may contain real customer data
+/data_test/
+*.mdb
+!/fixtures/*.mdb
