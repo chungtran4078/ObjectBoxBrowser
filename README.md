@@ -25,11 +25,11 @@ The app makes no network requests. Histories stay on your computer and can be cl
 
 ## Install
 
-Download the installer for your system from [Releases](https://github.com/chungtran4078/ObjectBoxBrowser/releases). The builds are not signed yet, so the first start needs an extra step:
+Download the installer for your system from [Releases](https://github.com/chungtran4078/ObjectBoxBrowser/releases). The builds are not signed yet, so the first start needs an extra step on macOS and Windows:
 
 - **macOS 13 or later:** move the app to Applications, then run `xattr -dr com.apple.quarantine "/Applications/ObjectBox Browser.app"`.
 - **Windows:** in the SmartScreen dialog, choose "More info", then "Run anyway".
-- **Linux:** the `.AppImage` must be made executable with `chmod +x`.
+- **Linux:** use the `.deb` on Ubuntu 22.04, Debian 12 or later, the `.rpm` on Fedora.
 
 ## Use
 

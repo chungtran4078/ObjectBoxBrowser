@@ -24,7 +24,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["dmg", "nsis", "deb", "rpm"],
     "category": "DeveloperTool",
     "copyright": "Copyright © 2026 Chung Tran",
     "publisher": "Chung Tran",

@@ -16,11 +16,10 @@ jobs:
       matrix:
         include:
           # Builds for both chips. GitHub often has no free ARM machines for macOS.
-          # Only a .dmg, or the action also uploads the app as .app.tar.gz.
           - os: macos-15-intel
-            args: --target aarch64-apple-darwin --bundles dmg
+            args: --target aarch64-apple-darwin
           - os: macos-15-intel
-            args: --target x86_64-apple-darwin --bundles dmg
+            args: --target x86_64-apple-darwin
           - os: windows-latest
           - os: ubuntu-22.04
           - os: ubuntu-22.04-arm
@@ -57,8 +56,8 @@ jobs:
           releaseName: ObjectBox Browser ${{ github.ref_name }}
           releaseBody: |
             **macOS:** `aarch64` is for Apple silicon, `x64` for Intel. macOS 13 or later.
-            **Windows:** use the `.exe` or `.msi` installer.
-            **Linux:** use the `.AppImage`, `.deb` or `.rpm`.
+            **Windows:** use the `.exe` installer.
+            **Linux:** use the `.deb` on Ubuntu 22.04, Debian 12 or later, the `.rpm` on Fedora.
 
             The app is not signed yet. See the README for how to open it the first time.
           releaseDraft: true
