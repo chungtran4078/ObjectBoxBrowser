@@ -160,6 +160,8 @@ export const zh: Texts = {
   duplicateRecord: "复制为新记录",
   duplicateSelected: "将所选复制为新记录",
   deleteRecord: "删除记录",
+  editSelected: "编辑所选",
+  forSelected: (n) => `为所选的 ${count(n)} 条记录设置同一个值`,
   deleteSelected: "删除所选",
   keepRecord: "不删除此记录",
   actions: "操作",

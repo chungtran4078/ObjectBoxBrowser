@@ -9,6 +9,9 @@ import { Choice, composing, Popover } from "./ui";
 /** Edits one value. `check` asks the Rust side, which knows the exact type. */
 export function ValueForm(props: {
   at: HTMLElement;
+  point?: { x: number; y: number };
+  /** For how many selected records. The value is the one of the record that was clicked. */
+  records?: number;
   column: Column;
   /** The value in stored form. */
   value: string | null;
@@ -28,7 +31,7 @@ export function ValueForm(props: {
   const wasJson = column.kind === "text" && !!initial && json.parse(initial) !== null;
 
   const apply = async (value: string | null) => {
-    if (value !== null && value === props.value) return props.onClose();
+    if (!props.records && value !== null && value === props.value) return props.onClose();
     try {
       const problem = await props.check(value);
       if (problem) setError(problem);
@@ -38,7 +41,8 @@ export function ValueForm(props: {
     }
   };
   const submit = () => {
-    if (!touched) return props.onClose();
+    // The other records do not have the shown value yet. For them, NULL has its own button.
+    if (!touched) return props.records && props.value !== null ? void apply(props.value) : props.onClose();
     const value = fromInput(column, isLong ? keepLineEndings(text, initial) : text, utc, props.value);
     if (value === null) setError(t.enterDate);
     else void apply(value);
@@ -60,7 +64,7 @@ export function ValueForm(props: {
   };
 
   return (
-    <Popover at={props.at} label={t.editNamed(column.name)} onClose={props.onClose}>
+    <Popover at={props.at} point={props.point} label={t.editNamed(column.name)} onClose={props.onClose}>
       <form
         className={`form${isLong ? " wide" : ""}`}
         onSubmit={(e) => {
@@ -72,6 +76,7 @@ export function ValueForm(props: {
           <KindIcon kind={column.kind} />
           <span className="cut">{column.name}</span>
         </span>
+        {props.records && <span className="dim">{t.forSelected(props.records)}</span>}
         {column.kind === "bool" ? (
           <Choice
             label={column.name}
@@ -114,13 +119,13 @@ export function ValueForm(props: {
           </span>
         )}
         <span className="two">
-          {column.kind === "text" && props.value === null ? (
+          {column.kind === "text" && props.value === null && !props.records ? (
             <button type="button" className="btn" onClick={() => void apply("")}>
               {t.setEmpty}
             </button>
           ) : (
             !column.id && (
-              <button type="button" className="btn" disabled={props.value === null} onClick={() => void apply(null)}>
+              <button type="button" className="btn" disabled={!props.records && props.value === null} onClick={() => void apply(null)}>
                 {t.setNull}
               </button>
             )

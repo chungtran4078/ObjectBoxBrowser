@@ -161,6 +161,8 @@ export const vi: Texts = {
   duplicateRecord: "Nhân bản bản ghi",
   duplicateSelected: "Nhân bản mục đã chọn",
   deleteRecord: "Xóa bản ghi",
+  editSelected: "Sửa các dòng đã chọn",
+  forSelected: (n) => `Một giá trị cho ${count(n)} dòng đã chọn`,
   deleteSelected: "Xóa mục đã chọn",
   keepRecord: "Không xóa bản ghi này",
   actions: "Thao tác",

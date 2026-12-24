@@ -47,7 +47,7 @@ Drop a file or a folder on the window, or pass it on the command line. Shortcuts
 | Cmd R | Load the file again |
 | Double-click | Switch on editing and change this value |
 | Delete | Delete the selected records, or the one clicked last. On macOS also the backspace key |
-| Right-click | Update this value with SQL, or delete the record |
+| Right-click | Set one value for all selected records, update with SQL, or delete |
 | Enter, Cmd Z | While editing: change the value clicked last, take back the last change |
 | Cmd , | Settings: language, light or dark, check for updates, backups, ObjectBox library |
 
@@ -71,7 +71,7 @@ WHERE name LIKE ' %'
 ## Edit records
 
 1. Double-click a value in the table. This switches on editing for the open file, and the top bar changes its color. The first time, the app asks for the ObjectBox library, see below.
-2. Change values, add records, or delete and duplicate selected ones. The Delete key and the menu on right-click also delete, and `UPDATE` in an SQL tab changes many records at once. An entity without records has the button "Add record".
+2. Change values, add records, or delete and duplicate selected ones. The Delete key and the menu on right-click also delete, and `UPDATE` in an SQL tab changes many records at once. To give many records the same value, tick them, right-click a value and choose "Edit selected". An entity without records has the button "Add record".
 3. Choose "Review" to see every change, then "Apply". Nothing is written before that.
 4. "Editing" in the top bar switches editing off again.
 

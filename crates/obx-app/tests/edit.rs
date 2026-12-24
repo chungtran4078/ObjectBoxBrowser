@@ -554,3 +554,39 @@ fn applies_an_update_from_sql() {
         "tab": "t", "start": 0, "end": 1}));
     assert_eq!(rows, json!([["PERSON 021,PERSON 122,PERSON 223,Person 323"]]));
 }
+
+#[test]
+fn proposes_one_value_for_many_records() {
+    let editor = Editor::without_library("data.mdb");
+    let request = |entity: &str, column: &str, ids: Value, value: Value| {
+        json!({"cmd": "set_value", "session": editor.session(), "job": "s",
+            "entity": editor.entity(entity), "column": editor.column(entity, column),
+            "ids": ids, "value": value})
+    };
+    // The first record has this age already.
+    let answer = editor.client.call(request("Person", "age", json!(["1", "2"]), json!("20")));
+    let (person, age) = (editor.entity("Person"), editor.column("Person", "age"));
+    assert_eq!(
+        answer,
+        json!([
+            {"entity": person, "id": "1", "set": [[age, "20", true]]},
+            {"entity": person, "id": "2", "set": [[age, "20", false]]},
+        ])
+    );
+    let answer = editor.client.call(request("Person", "name", json!(["2"]), json!(null)));
+    assert_eq!(answer[0]["set"][0][1], json!(null));
+
+    let many: Vec<_> = (0..10_001).map(|id| id.to_string()).collect();
+    for (request, message) in [
+        (
+            request("Person", "age", json!(["1"]), json!("old")),
+            "Enter a whole number from -2147483648 to 2147483647.",
+        ),
+        (request("Person", "id", json!(["1"]), json!("5")), "This field cannot be edited."),
+        (request("Person", "age", json!(["999"]), json!("5")), "This record does not exist."),
+        (request("Person", "age", json!(many), json!("5")), "Apply at most 10000 changes at once."),
+        (request("Ticket", "title", json!([]), json!("x")), "Records of Ticket cannot be changed."),
+    ] {
+        assert_eq!(editor.client.fail(request)["message"], message);
+    }
+}

@@ -439,6 +439,7 @@ export function Workspace(props: {
                 edits={editing ? edits : null}
                 onEdits={change}
                 onStart={startEditing}
+                onUpdated={addUpdated}
               />
             ) : (
               <div className="cover empty">{t.fileHasNoEntities}</div>

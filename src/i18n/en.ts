@@ -172,6 +172,8 @@ export const en = {
   duplicateRecord: "Duplicate record",
   duplicateSelected: "Duplicate selected",
   deleteRecord: "Delete record",
+  editSelected: "Edit selected",
+  forSelected: (n: number) => `One value for ${plural(n, "selected record")}`,
   deleteSelected: "Delete selected",
   keepRecord: "Do not delete this record",
   actions: "Actions",

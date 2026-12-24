@@ -315,5 +315,5 @@ Restoring a backup replaces the whole file and does not use the library. It is t
 | 8 | Long text and JSON are edited in a larger field at the cell, not in the record panel. |
 | 8 | Loading the file again, also after restoring a backup, keeps the pending changes, so it does not ask. It compares the records, says how many are different now, and marks their changes in the review. |
 | 2 | Added: `UPDATE` in the SQL tab, which also changes one column of many records at once. SQLite works out the new values on the snapshot, and they become pending changes. The connection for it can only collect them, at most 10,000 records, and refuses `INSERT`, `DELETE` and new IDs. |
-| 8 | Added: the Delete key, and a menu on right-click that deletes a record or opens an `UPDATE` with its current value. |
+| 8 | Added: the Delete key, and a menu on right-click that deletes a record or opens an `UPDATE` with its current value. For ticked rows it also sets one value for all of them (`set_value`). |
 | 6.2, 7 | Added: a file that a copy replaces is backed up too, a damaged file can be replaced by its backup, and a backup itself cannot be changed. |

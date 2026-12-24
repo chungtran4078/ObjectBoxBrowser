@@ -112,6 +112,25 @@
     await until("grid without the record", () => loaded() && cell(0).innerText === "Edited with SQL" && all(".row")[1].querySelector(".cell").innerText !== gone, 10_000);
     return sql.split("\n")[1];
   });
+  /** One value for two ticked rows. */
+  const editSelected = () => timed("one value for selected rows", async () => {
+    const column = all(".h .title").findIndex((h) => h.innerText.trim() === window.__check.edit[1]);
+    const cell = (row) => all(".row")[row].querySelectorAll(".cell")[column];
+    for (const row of [1, 2]) all(".row")[row].querySelector("input").click();
+    const { left, top } = cell(1).getBoundingClientRect();
+    cell(1).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left + 9, clientY: top + 9 }));
+    const item = () => all(".pop button").find((b) => b.textContent.startsWith("Edit selected (2)"));
+    (await until("menu", item, 5000)).click();
+    setValue(await until("value form", () => one(".pop textarea"), 5000), "The same");
+    await sleep(30);
+    button("Done").click();
+    await until("two changes", () => one(".pending b")?.innerText === "2 changed" && cell(1).innerText === "The same" && cell(2).innerText === "The same", 5000);
+    for (const row of [1, 2]) all(".row")[row].querySelector("input").click();
+    button("Review").click();
+    (await until("checked", () => { const b = button("Apply 2 changes"); return b && !b.disabled && b; })).click();
+    await until("applied", () => !one("dialog[open]") && !one(".pending"), 10_000);
+    await until("the value in the grid", () => loaded() && cell(2).innerText === "The same", 10_000);
+  });
   /** The window must ask before it closes with changes. The app then ends by itself. */
   const close = async () => {
     await change("Never written");
@@ -260,6 +279,7 @@
     const edits = config.library && config.edit;
     if (edits) await edit(config);
     if (edits) await editWithSql();
+    if (edits) await editSelected();
     await sleep(config.idle ?? 0);
     await say("idle");
     await sleep(window.__check?.pause ?? 0);

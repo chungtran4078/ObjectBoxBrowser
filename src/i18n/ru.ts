@@ -176,6 +176,8 @@ export const ru: Texts = {
   duplicateRecord: "Дублировать запись",
   duplicateSelected: "Дублировать выбранные",
   deleteRecord: "Удалить запись",
+  editSelected: "Изменить выбранные",
+  forSelected: (n) => `Одно значение для выбранных записей: ${count(n)}`,
   deleteSelected: "Удалить выбранные",
   keepRecord: "Не удалять эту запись",
   actions: "Действия",

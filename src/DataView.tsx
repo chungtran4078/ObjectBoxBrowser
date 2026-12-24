@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type Cell, call, cancel, type Column, type Entity, failure, type Finished, newJob, type Opened } from "./api";
+import { type Cell, call, cancel, type Column, type Entity, failure, type Finished, newJob, type Opened, type Updated } from "./api";
 import {
   type Change,
   drop,
@@ -82,7 +82,9 @@ type Shown =
   /** The records that a right-click is about, and the column under the mouse. */
   | { menu: string[]; row: string; column: string | undefined }
   /** `original` is what the file contains, in the form of `Change.set`. */
-  | { edit: Column; target: Target; original: string | null | undefined };
+  | { edit: Column; target: Target; original: string | null | undefined }
+  /** One value for all of these records. It starts with that of the record under the mouse. */
+  | { editAll: string[]; column: Column; value: string | null };
 
 export function DataView(props: {
   file: Opened;
@@ -109,6 +111,8 @@ export function DataView(props: {
   onEdits: (change: (old: Edits) => Edits) => void;
   /** Switches editing on. False if that was not possible. */
   onStart: () => Promise<boolean>;
+  /** Adds changes of many records. */
+  onUpdated: (updated: Updated[]) => Promise<boolean>;
 }) {
   const { file, index, view, layout, utc, edits } = props;
   const entity = file.entities[index];
@@ -341,19 +345,46 @@ export function DataView(props: {
     setFresh(null);
     setAnchor({ at, point, show: { menu: selected.has(id) ? [...selected] : [id], row: id, column } });
   };
+  /** The column that a menu changes: the one under the mouse if that is possible. */
+  const columnFor = (name: string | undefined) => {
+    const possible = entity.columns.filter((c) => c.editable && !c.id);
+    return possible.find((c) => c.name === name) ?? possible[0];
+  };
+  /** Tells the user why these records cannot be updated. */
+  const cannotUpdate = (ids: string[], column: Column | undefined) => {
+    if (isLocked()) return true;
+    if (entity.fixed) report({ message: t.onlyDelete });
+    else if (ids.length > MAX_CHANGES) report({ message: t.tooManyChanges(MAX_CHANGES) });
+    else if (!column) report({ message: t.cannotEdit(entity.name) });
+    else return false;
+    return true;
+  };
+  /** The complete value with the pending change. */
+  const valueOf = async (id: string, column: Column) => {
+    const set = changes.get(id)?.set ?? {};
+    if (Object.hasOwn(set, column.name)) return set[column.name];
+    const values = await call<Cell[]>({ cmd: "record", session: file.session, entity: index, id });
+    return stored(column, values[entity.columns.indexOf(column)] ?? null);
+  };
+  /** Opens the form with one value for all of these records. */
+  const openEditAll = async (ids: string[], id: string, column: Column | undefined, from: Anchor<Shown>) => {
+    const left = ids.filter((id) => changes.get(id)?.action !== "delete");
+    if (!left.length || cannotUpdate(left, column) || !column) return;
+    if (!edits && !(await props.onStart())) return;
+    try {
+      const value = await valueOf(id, column);
+      setAnchor({ at: from.at, point: from.point, show: { editAll: left, column, value } });
+    } catch (e) {
+      report(e);
+    }
+  };
+  const proposed = useRef<Updated[]>([]);
   /** Opens an UPDATE for these records with the value of one of them. */
   const openUpdate = async (ids: string[], id: string, name: string | undefined) => {
-    if (isLocked()) return;
-    if (entity.fixed) return report({ message: t.onlyDelete });
-    if (ids.length > MAX_CHANGES) return report({ message: t.tooManyChanges(MAX_CHANGES) });
-    const possible = entity.columns.filter((c) => c.editable && !c.id);
-    const column = possible.find((c) => c.name === name) ?? possible[0];
-    if (!column) return report({ message: t.cannotEdit(name ?? entity.name) });
+    const column = columnFor(name);
+    if (cannotUpdate(ids, column) || !column) return;
     try {
-      const set = changes.get(id)?.set ?? {};
-      const values = await call<Cell[]>({ cmd: "record", session: file.session, entity: index, id });
-      const isSet = Object.hasOwn(set, column.name);
-      const value = isSet ? set[column.name] : stored(column, values[entity.columns.indexOf(column)] ?? null);
+      const value = await valueOf(id, column);
       const date = cellDate(column.kind, toCell(column, value), utc);
       const note = date ? `${date.join(" ")}${utc ? " UTC" : ""}` : "";
       const { sql, cursor } = toUpdate(entity, column, value, ids, note);
@@ -627,6 +658,19 @@ export function DataView(props: {
       )}
       {anchor && typeof shown === "object" && "menu" in shown && (
         <Popover at={anchor.at} point={anchor.point} label={t.actions} onClose={close}>
+          {shown.menu.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                void openEditAll(shown.menu, shown.row, columnFor(shown.column), anchor);
+              }}
+            >
+              <Icon name="pencil" />
+              <span className="grow">{`${t.editSelected} (${count(shown.menu.length)})`}</span>
+              <span className="dim cut">{columnFor(shown.column)?.name}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -720,6 +764,33 @@ export function DataView(props: {
         </Popover>
       )}
 
+      {anchor && typeof shown === "object" && "editAll" in shown && (
+        <ValueForm
+          at={anchor.at}
+          point={anchor.point}
+          records={shown.editAll.length}
+          column={shown.column}
+          value={shown.value}
+          utc={utc}
+          check={async (value) => {
+            proposed.current = await call<Updated[]>({
+              cmd: "set_value",
+              session: file.session,
+              job: newJob(),
+              entity: index,
+              column: entity.columns.indexOf(shown.column),
+              ids: shown.editAll,
+              value,
+            });
+            return null;
+          }}
+          onClose={close}
+          onApply={() => {
+            close();
+            void props.onUpdated(proposed.current);
+          }}
+        />
+      )}
       {anchor && typeof shown === "object" && "edit" in shown && edits && (
         <ValueForm
           key={shown.edit.name}

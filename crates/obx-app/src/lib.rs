@@ -206,6 +206,15 @@ enum Request {
     SetLibrary {
         path: PathBuf,
     },
+    /// One value for many records. Answers with changes, like an UPDATE in SQL.
+    SetValue {
+        session: u32,
+        job: String,
+        entity: usize,
+        column: usize,
+        ids: Vec<String>,
+        value: Option<String>,
+    },
     CheckChanges {
         session: u32,
         job: String,
@@ -546,6 +555,11 @@ impl App {
                 let library = self.load_library(path.clone())?;
                 store().set(LIBRARY, &json!(text(&path)))?;
                 answer(json!({ "path": text(&path), "version": library.release() }))
+            }
+            Request::SetValue { session, job, entity, column, ids, value } => {
+                let session = self.session(session)?;
+                let job = self.jobs.start(&job);
+                answer(update::set_value(&session, entity, column, &ids, value.as_deref(), &job)?)
             }
             Request::CheckChanges { session, job, changes } => {
                 let session = self.session(session)?;

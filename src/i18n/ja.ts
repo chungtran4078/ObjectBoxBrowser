@@ -161,6 +161,8 @@ export const ja: Texts = {
   duplicateRecord: "レコードを複製",
   duplicateSelected: "選択した行を複製",
   deleteRecord: "レコードを削除",
+  editSelected: "選択した行を編集",
+  forSelected: (n) => `選択した ${count(n)} 件に同じ値を設定`,
   deleteSelected: "選択した行を削除",
   keepRecord: "このレコードを削除しない",
   actions: "操作",
