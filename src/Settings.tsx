@@ -21,7 +21,6 @@ export function Settings(props: {
   theme: Theme;
   onTheme: (theme: Theme) => void;
   onLanguage: (language: Language) => void;
-  onAbout: () => void;
   onShow: (dialog: "library" | "backups") => void;
   onClose: () => void;
 }) {
@@ -51,10 +50,6 @@ export function Settings(props: {
       <button type="button" onClick={() => props.onShow("library")}>
         <Icon name="box" />
         {t.library}
-      </button>
-      <button type="button" onClick={props.onAbout}>
-        <Icon name="info" />
-        {t.about}
       </button>
     </Popover>
   );

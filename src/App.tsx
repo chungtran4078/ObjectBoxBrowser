@@ -408,10 +408,6 @@ export function App() {
           theme={theme}
           onTheme={changeTheme}
           onLanguage={changeLanguage}
-          onAbout={() => {
-            setSettingsAt(null);
-            setDialog("about");
-          }}
           onShow={(what) => {
             setSettingsAt(null);
             setDialog(what);
