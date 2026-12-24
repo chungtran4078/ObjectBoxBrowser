@@ -31,7 +31,7 @@ export const en = {
 
   // Start screen
   dropTitle: "Drop a data.mdb file or a folder",
-  dropHint: "Files open read-only. Nothing changes unless you switch on editing.",
+  dropHint: "Files open read-only. Double-click a value to start editing.",
   dropToOpen: "Drop to open",
   chooseFile: "Choose file",
   scanFolder: "Scan folder",
@@ -151,8 +151,8 @@ export const en = {
   computed: "Computed",
 
   // Changing records
-  edit: "Edit",
   editing: "Editing",
+  stopEditing: "Stop editing",
   editHint: "Edit records of this file",
   editNamed: (name: string) => `Edit ${name}`,
   cannotEdit: (name: string) => `${name} cannot be edited.`,

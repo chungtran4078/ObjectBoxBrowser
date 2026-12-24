@@ -27,7 +27,7 @@ export const ja: Texts = {
   yesterday: (time) => `昨日 ${time}`,
 
   dropTitle: "data.mdb ファイルまたはフォルダをここにドロップ",
-  dropHint: "ファイルは読み取り専用で開きます。編集をオンにしない限り、何も変更されません。",
+  dropHint: "ファイルは読み取り専用で開きます。値をダブルクリックすると編集を開始します。",
   dropToOpen: "ドロップして開く",
   chooseFile: "ファイルを選択",
   scanFolder: "フォルダをスキャン",
@@ -141,8 +141,8 @@ export const ja: Texts = {
   },
   computed: "計算列",
 
-  edit: "編集",
   editing: "編集中",
+  stopEditing: "編集を終了",
   editHint: "このファイルのレコードを編集",
   editNamed: (name) => `${name} を編集`,
   cannotEdit: (name) => `${name} は編集できません。`,

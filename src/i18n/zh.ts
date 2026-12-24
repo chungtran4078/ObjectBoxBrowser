@@ -27,7 +27,7 @@ export const zh: Texts = {
   yesterday: (time) => `昨天 ${time}`,
 
   dropTitle: "将 data.mdb 文件或文件夹拖放到此处",
-  dropHint: "文件以只读方式打开。除非您开启编辑，否则不会有任何更改。",
+  dropHint: "文件以只读方式打开。双击某个值即可开始编辑。",
   dropToOpen: "松开以打开",
   chooseFile: "选择文件",
   scanFolder: "扫描文件夹",
@@ -140,8 +140,8 @@ export const zh: Texts = {
   },
   computed: "计算列",
 
-  edit: "编辑",
   editing: "正在编辑",
+  stopEditing: "退出编辑",
   editHint: "编辑此文件的记录",
   editNamed: (name) => `编辑 ${name}`,
   cannotEdit: (name) => `无法编辑 ${name}。`,

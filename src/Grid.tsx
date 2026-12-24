@@ -46,7 +46,9 @@ interface Props {
   onSelect?: (index: number, row: Row, range: boolean) => void;
   /** Changes that are not in the file yet, by ID. */
   changes?: Map<string, Change>;
+  /** On double-click, and on Enter while `editing`. */
   onEdit?: (row: Row, column: string, at: HTMLElement) => void;
+  editing?: boolean;
 }
 
 /** Loads pages of rows as they come into view. */
@@ -181,7 +183,7 @@ export function Grid(props: Props) {
       const values = row(current);
       e.preventDefault();
       if (values?.length) props.onSelect(current, values, e.shiftKey);
-    } else if (e.key === "Enter" && props.onEdit && current !== null) {
+    } else if (e.key === "Enter" && props.onEdit && props.editing && current !== null) {
       const values = row(current);
       const cells = [...(frame.current?.querySelectorAll<HTMLElement>('.row[aria-selected="true"] .cell') ?? [])];
       const at = Math.max(0, columns.findIndex((column) => column.key === picked.current));

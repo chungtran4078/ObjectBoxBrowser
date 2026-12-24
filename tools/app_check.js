@@ -74,9 +74,9 @@
     all(".ents button").find((b) => b.innerText.split("\n")[0] === entity).click();
     await until("data", () => one(".bar h1").innerText === entity && loaded() && finished(), 10_000);
     await timed(`edit with library ${version}`, async () => {
-      button("Edit").click();
-      await until("edit mode", () => one(".top.editing"));
+      if (one(".top.editing")) throw new Error("editing is on before it was asked for");
       const cell = await change("Edited by the check");
+      if (!one(".top.editing")) throw new Error("double-click did not switch editing on");
       button("Review").click();
       (await until("checked", () => { const b = button("Apply 1 change"); return b && !b.disabled && b; })).click();
       await until("applied", () => !one("dialog[open]") && !one(".pending"), 10_000);

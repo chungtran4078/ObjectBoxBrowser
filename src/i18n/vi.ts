@@ -27,7 +27,7 @@ export const vi: Texts = {
   yesterday: (time) => `Hôm qua, ${time}`,
 
   dropTitle: "Thả file data.mdb hoặc thư mục vào đây",
-  dropHint: "File chỉ được mở để đọc. Không có gì thay đổi trừ khi bạn bật chế độ sửa.",
+  dropHint: "File chỉ được mở để đọc. Double click vào một giá trị để bắt đầu sửa.",
   dropToOpen: "Thả để mở",
   chooseFile: "Chọn file",
   scanFolder: "Quét thư mục",
@@ -141,8 +141,8 @@ export const vi: Texts = {
   },
   computed: "Cột tính toán",
 
-  edit: "Sửa",
   editing: "Đang sửa",
+  stopEditing: "Thoát chế độ sửa",
   editHint: "Sửa bản ghi của file này",
   editNamed: (name) => `Sửa ${name}`,
   cannotEdit: (name) => `Không thể sửa ${name}.`,

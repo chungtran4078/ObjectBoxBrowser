@@ -206,11 +206,11 @@ Where the check is not possible, the warning is always shown.
 
 ## 8. Interface
 
-**Edit mode.** A button in the top bar switches it on for the open file. It is always off when a file is opened. With edit mode on, the bar has a clearly different color and the label "Editing".
+**Edit mode.** A double-click on a cell switches it on for the open file and edits that cell. An entity without records has the button "Add record" instead. The command palette can switch it on too. It is always off when a file is opened. With edit mode on, the bar has a clearly different color and the button "Editing", which switches it off.
 
 **Grid**
 
-- Double-click or Enter edits a cell. Enter keeps the value, Escape drops it. Long text and JSON open in the record panel instead.
+- Double-click edits a cell, and with edit mode on also Enter. A single click opens the record panel after 0.3 s, because the panel could cover the cell before the second click. Enter keeps the value, Escape drops it. Long text and JSON open in the record panel instead.
 - Invalid input stays in the editor, with the reason below it.
 - The toolbar gets "Add record", "Duplicate" and "Delete". Delete works on the selected rows. Duplicate copies all fields except the ID.
 - New records are listed above the grid until they are applied, because their place in the sort order is not known.

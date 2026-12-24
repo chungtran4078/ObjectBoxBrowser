@@ -9,14 +9,14 @@
 
 ![The records of an entity with one record open](docs/screenshot.jpg)
 
-Open a `data.mdb` file and look at the data. No Docker, no generated model and no running app are needed. Files are opened read-only, from a private copy, so the original does not change unless you switch on editing.
+Open a `data.mdb` file and look at the data. No Docker, no generated model and no running app are needed. Files are opened read-only, from a private copy, so the original does not change until you edit records and apply the changes.
 
 ## Features
 
 - **Browse:** entities with record counts, filters, sorting, and a panel that shows a record with its JSON formatted.
 - **SQL:** read-only SQLite syntax with joins across entities, completion and cancellation.
 - **History:** opened files and executed queries, with labels, saved queries and search. Reopening a file restores your tabs and filters.
-- **Editing:** add, change and delete records. Changes are reviewed first, and the file is backed up. See [edit records](#edit-records).
+- **Editing:** double-click a value to change it, add and delete records. Changes are reviewed first, and the file is backed up. See [edit records](#edit-records).
 - **Folder scan:** finds every ObjectBox database below a folder.
 - **Export:** CSV and JSON, for all, filtered or selected rows and for query results.
 - **Languages:** English, Tiếng Việt, 简体中文, Русский and 日本語. Light and dark, or as the system.
@@ -44,8 +44,9 @@ Drop a file or a folder on the window, or pass it on the command line. Shortcuts
 | Cmd Y, Ctrl H | Query history |
 | Cmd E | Export |
 | Cmd R | Load the file again |
+| Double-click | Switch on editing and change this value |
 | Enter, Cmd Z | While editing: change the value clicked last, take back the last change |
-| Cmd , | Settings: language, light or dark |
+| Cmd , | Settings: language, light or dark, backups, ObjectBox library |
 
 Every entity is a table with the names of its properties. Dates are numbers in SQL: milliseconds since 1970, or nanoseconds for `DateNano`. Lists are JSON text.
 
@@ -58,9 +59,12 @@ GROUP BY c.name
 
 ## Edit records
 
-"Edit" in the top bar switches on editing for the open file. Double-click a value, add records, or delete selected ones. Nothing is written until you choose "Review" and then "Apply".
+1. Double-click a value in the table. This switches on editing for the open file, and the top bar changes its color. The first time, the app asks for the ObjectBox library, see below.
+2. Change values, add records, or delete and duplicate selected ones. An entity without records has the button "Add record".
+3. Choose "Review" to see every change, then "Apply". Nothing is written before that.
+4. "Editing" in the top bar switches editing off again.
 
-- **ObjectBox library:** changes are written by ObjectBox's own library, so that indexes, unique values and relations stay correct. Its license does not clearly allow this app to include it. Download version 4 or 5 from [objectbox-c](https://github.com/objectbox/objectbox-c/releases), and choose the file `libobjectbox` when the app asks for it. Viewing does not need it.
+- **ObjectBox library:** changes are written by ObjectBox's own library, so that indexes, unique values and relations stay correct. Its license does not clearly allow this app to include it. Download version 4 or 5 from [objectbox-c](https://github.com/objectbox/objectbox-c/releases), and choose the file `libobjectbox` when the app asks for it. Viewing, SQL and export do not need it.
 - **Backups:** the file is copied before every change. The newest 5 copies per file are kept and can be restored from the settings.
 - **Files in use:** close the app that has the file open first, or write the changes to a copy.
 - **Conflicts:** if a record was changed in the file in the meantime, nothing is written until you have loaded the file again.
@@ -98,6 +102,8 @@ pnpm test           # interface helpers
 pnpm tauri build    # build installers for this system
 ```
 
+After a change of dependencies, run `python3 tools/make_licenses.py` and commit the result.
+
 | Folder | Content |
 |---|---|
 | `crates/obx-reader` | Reads the LMDB pages and FlatBuffers records of ObjectBox |
@@ -106,7 +112,7 @@ pnpm tauri build    # build installers for this system
 | `crates/obx-app` | Sessions, histories, folder scan, export, and checks and backups for editing |
 | `src-tauri` | Window and menu |
 | `src` | Interface in React |
-| `tools` | Test data, benchmarks and a comparison with ObjectBox Admin |
+| `tools` | Test data, benchmarks, the list of licenses and a comparison with ObjectBox Admin |
 | `docs/superpowers` | Design and implementation plan |
 
 To publish a version, set it in `Cargo.toml` and push a tag such as `v0.1.0`. GitHub Actions builds all installers and attaches them to a draft release.
@@ -121,4 +127,4 @@ To publish a version, set it in `Cargo.toml` and push a tag such as `v0.1.0`. Gi
 
 [MIT](LICENSE), by [Chung Tran](https://github.com/chungtran4078). Not affiliated with ObjectBox Ltd.
 
-The app contains other open source software. [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) has its licenses. It comes with every installer and opens from the About dialog.
+The app contains other open source software. [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) has its licenses. It comes with every installer. To read it in the app, open "About ObjectBox Browser" in the menu bar and choose "Show licenses".

@@ -102,20 +102,29 @@ export function Workspace(props: {
     setEdits([]);
     setPast([]);
   };
-  const toggleEditing = async () => {
-    if (editing) {
-      if (edits.length) return setDialog("discard");
-      setPast([]);
-      return setEditing(false);
-    }
+  /** Who waits for the library dialog. */
+  const waiting = useRef<((on: boolean) => void) | null>(null);
+  /** Switches editing on. False if the user did not choose a library. */
+  const startEditing = async (): Promise<boolean> => {
+    if (editing) return true;
     try {
       // Better now than after an hour of changes.
       const library = await loadLibrary();
-      if (library.version) setEditing(true);
-      else setDialog("library");
+      if (library.version) {
+        setEditing(true);
+        return true;
+      }
     } catch (error) {
       report(error);
+      return false;
     }
+    setDialog("library");
+    return new Promise((resolve) => (waiting.current = resolve));
+  };
+  const stopEditing = () => {
+    if (edits.length) return setDialog("discard");
+    setPast([]);
+    setEditing(false);
   };
   const undo = useLatest(() => {
     if (!past.length) return;
@@ -256,7 +265,7 @@ export function Workspace(props: {
       return true;
     },
     openQuery: (query) => openTab(query.sql, query.name),
-    toggleEditing: () => void toggleEditing(),
+    toggleEditing: () => (editing ? stopEditing() : void startEditing()),
     pending: () => edits,
     compared: (sent, keys) => {
       setEdits((old) => markOutdated(old, sent, keys));
@@ -296,9 +305,11 @@ export function Workspace(props: {
           <span className="grow cut">{t.goToHint}</span>
           <kbd>{modifier}K</kbd>
         </button>
-        <Button icon="pencil" title={t.editHint} on={editing} onClick={() => void toggleEditing()}>
-          {editing ? t.editing : t.edit}
-        </Button>
+        {editing && (
+          <Button icon="x" title={t.stopEditing} on onClick={stopEditing}>
+            {t.editing}
+          </Button>
+        )}
         <Button
           icon="clock"
           title={`${t.queryHistory} (${modifier}${isMac ? "Y" : "H"})`}
@@ -400,6 +411,7 @@ export function Workspace(props: {
                 exportSource={props.exportSource}
                 edits={editing ? edits : null}
                 onEdits={change}
+                onStart={startEditing}
               />
             ) : (
               <div className="cover empty">{t.fileHasNoEntities}</div>
@@ -489,7 +501,11 @@ export function Workspace(props: {
       {dialog === "library" && (
         <LibraryDialog
           onReady={() => setEditing(true)}
-          onClose={() => setDialog(null)}
+          onClose={() => {
+            setDialog(null);
+            waiting.current?.(editing);
+            waiting.current = null;
+          }}
         />
       )}
       {dialog === "discard" && (

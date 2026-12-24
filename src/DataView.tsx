@@ -39,6 +39,9 @@ export interface Layout {
 
 /** Most records that are copied at once. */
 const MAX_COPIES = 100;
+const NO_QUERY: Query = { of: "", job: "", rows: 0, done: null, error: null };
+/** How long a click waits for a second one, in ms, before the record panel opens. */
+const DOUBLE_CLICK = 300;
 /** Most rows that one Shift-click selects. */
 const MAX_RANGE = 100_000;
 
@@ -61,6 +64,8 @@ function arrange(entity: Entity, layout: Layout): Column[] {
 }
 
 interface Query {
+  /** The entity that was read, as `file.session` and `index`. */
+  of: string;
   job: string;
   rows: number;
   done: Finished | null;
@@ -96,6 +101,8 @@ export function DataView(props: {
   /** Null while the file is only viewed. */
   edits: Edits | null;
   onEdits: (change: (old: Edits) => Edits) => void;
+  /** Switches editing on. False if that was not possible. */
+  onStart: () => Promise<boolean>;
 }) {
   const { file, index, view, layout, utc, edits } = props;
   const entity = file.entities[index];
@@ -106,12 +113,18 @@ export function DataView(props: {
   const changes = useMemo(() => new Map(mine.filter((c) => c.id && c.action !== "insert").map((c) => [c.id as string, c])), [mine]);
   const added = mine.filter((c) => c.action === "insert");
   const freshChange = added.find((c) => c.key === fresh);
-  const [query, setQuery] = useState<Query>({ job: "", rows: 0, done: null, error: null });
+  const [query, setQuery] = useState<Query>(NO_QUERY);
   const [current, setCurrent] = useState<number | null>(null);
+  /** Whether the panel shows the current record. */
+  const [open, setOpen] = useState(false);
+  const opening = useRef(0);
+  useEffect(() => () => clearTimeout(opening.current), []);
   const [reveal, setReveal] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [anchor, setAnchor] = useState<Anchor<Shown> | null>(null);
   const lastSelected = useRef<number | null>(null);
+  // A form belongs to a cell of the entity that was shown.
+  useEffect(() => setAnchor(null), [index]);
 
   const arranged = useMemo(() => arrange(entity, layout), [entity, layout]);
   const visible = useMemo(() => arranged.filter((c) => !layout.hidden?.includes(c.name)), [arranged, layout.hidden]);
@@ -130,6 +143,7 @@ export function DataView(props: {
   );
 
   const conditionsKey = JSON.stringify(view.filters);
+  const shownEntity = `${file.session}/${index}`;
   useEffect(() => {
     setSelected(new Set());
     lastSelected.current = null;
@@ -140,8 +154,10 @@ export function DataView(props: {
     const at = (name: string) => entity.columns.findIndex((c) => c.name === name);
     let live = true;
     const update = (change: Partial<Query>) => live && setQuery((old) => ({ ...old, ...change }));
-    setQuery({ job, rows: 0, done: null, error: null });
+    setQuery({ ...NO_QUERY, of: shownEntity, job });
     setCurrent(null);
+    setOpen(false);
+    clearTimeout(opening.current);
     lastSelected.current = null;
     call<Finished>(
       {
@@ -163,21 +179,27 @@ export function DataView(props: {
     };
   }, [file.session, index, conditionsKey, view.sort?.column, view.sort?.descending]);
 
-  const { job, rows, done, error } = query;
+  // For a moment, the rows are still those of the entity before. A click would hit another record.
+  const { job, rows, done, error } = query.of === shownEntity ? query : NO_QUERY;
   const running = !done && !error;
   const fetchRows = useCallback(
     (start: number, end: number) => call<Row[]>({ cmd: "grid_rows", session: file.session, job, start, end }),
     [file.session, job],
   );
 
-  const choose = useCallback(
-    (at: number) => {
-      setCurrent(at);
-      setFresh(null);
+  const onChoose = useLatest((at: number) => {
+    const show = () => {
+      setOpen(true);
       props.onShowRecord();
-    },
-    [props.onShowRecord],
-  );
+    };
+    clearTimeout(opening.current);
+    setCurrent(at);
+    // The panel can cover the cell. The second half of a double-click would then miss it.
+    if (open || freshChange) show();
+    else opening.current = window.setTimeout(show, DOUBLE_CLICK);
+    setFresh(null);
+  });
+  const choose = useCallback((at: number) => onChoose.current(at), [onChoose]);
   const step = (by: number) => {
     if (current === null || !rows) return;
     setCurrent(Math.max(0, Math.min(rows - 1, current + by)));
@@ -233,10 +255,19 @@ export function DataView(props: {
     setAnchor({ at, show: { edit: column, target, original } }),
   );
   const onEditCell = useLatest(async (row: Row, name: string, at: HTMLElement) => {
+    if (entity.locked) return report({ message: entity.locked === "sync" ? t.lockedSync : t.lockedTime });
     const column = entity.columns.find((c) => c.name === name);
     const id = row[0] as string;
     if (!column || changes.get(id)?.action === "delete") return;
-    if (!column.editable || column.id || entity.fixed) return report({ message: entity.fixed ? t.onlyDelete : t.cannotEdit(name) });
+    const canChange = column.editable && !column.id && !entity.fixed;
+    // The form at the cell is enough.
+    if (canChange) clearTimeout(opening.current);
+    if (!edits) {
+      // Any cell switches editing on, because records can be added and deleted then.
+      if (!(await props.onStart()) || !canChange) return;
+    } else if (!canChange) {
+      return report({ message: entity.fixed ? t.onlyDelete : t.cannotEdit(name) });
+    }
     try {
       // The grid only has the beginning of long values.
       const values = await call<Cell[]>({ cmd: "record", session: file.session, entity: index, id });
@@ -272,6 +303,7 @@ export function DataView(props: {
     setFresh(next.keys[0]);
     props.onShowRecord();
   };
+  const addFirst = useLatest(() => add(null));
   const removeRecords = (ids: string[]) => {
     const next = remove(edits ?? [], entity.name, ids);
     if (next.length > MAX_CHANGES) return report({ message: t.tooManyChanges(MAX_CHANGES) });
@@ -404,7 +436,8 @@ export function DataView(props: {
           selected={selected}
           onSelect={onSelect}
           changes={changes}
-          onEdit={canEdit ? editCell : undefined}
+          onEdit={editCell}
+          editing={canEdit}
         />
         {error && <div className="cover empty err">{props.damaged ?? error}</div>}
         {done && rows === 0 && (
@@ -416,7 +449,18 @@ export function DataView(props: {
                 <Button onClick={() => setFilters([])}>{t.clearFilters}</Button>
               </>
             ) : (
-              t.entityHasNoRecords
+              <>
+                {t.entityHasNoRecords}
+                {!edits && !entity.locked && !entity.fixed && (
+                  // There is no cell to double-click.
+                  <>
+                    <br />
+                    <Button icon="plus" onClick={() => void props.onStart().then((on) => on && addFirst.current())}>
+                      {t.addRecord}
+                    </Button>
+                  </>
+                )}
+              </>
             )}
           </div>
         )}
@@ -643,6 +687,7 @@ export function DataView(props: {
       {props.active &&
         props.showRecord &&
         !freshChange &&
+        open &&
         current !== null &&
         current < rows &&
         props.side &&
@@ -655,7 +700,10 @@ export function DataView(props: {
             columns={entity.columns}
             utc={utc}
             onStep={step}
-            onClose={() => setCurrent(null)}
+            onClose={() => {
+              setOpen(false);
+              setCurrent(null);
+            }}
             changes={changes}
             actions={
               canEdit
