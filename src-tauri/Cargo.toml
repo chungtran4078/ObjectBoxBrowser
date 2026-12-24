@@ -1,6 +1,6 @@
 [package]
 name = "objectbox-browser"
-description = "View and query ObjectBox database files"
+description = "View, query and edit ObjectBox database files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

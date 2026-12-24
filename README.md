@@ -9,7 +9,7 @@
 
 ![The records of an entity with one record open](docs/screenshot.jpg)
 
-Open a `data.mdb` file and look at the data. No Docker, no generated model and no running app are needed. Files are opened read-only, from a private copy, so the original does not change until you edit records and apply the changes.
+Open a `data.mdb` file, look at the data, and change it with a double-click. No Docker, no generated model and no running app are needed. The app works on a private copy, so the original does not change until you review your changes and apply them.
 
 ## Features
 

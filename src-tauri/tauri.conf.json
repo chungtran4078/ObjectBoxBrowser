@@ -32,7 +32,7 @@
     "license": "MIT",
     "licenseFile": "../LICENSE",
     "resources": { "../THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt" },
-    "shortDescription": "View and query ObjectBox database files",
+    "shortDescription": "View, query and edit ObjectBox database files",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
