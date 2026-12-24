@@ -319,6 +319,8 @@ export const ru: Texts = {
   version: (version) => `Версия ${version}`,
   author: "Автор",
   license: "Лицензия",
+  libraries: "Библиотеки",
+  showLicenses: "Показать лицензии",
   wentWrong: (message) => `В этом окне произошла ошибка: ${message}`,
   restartView: "Перезапустить окно",
   openDatabase: "Открыть базу данных ObjectBox",

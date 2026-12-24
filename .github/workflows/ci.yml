@@ -46,6 +46,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
       - run: pnpm build
+      - name: Check the list of licenses
+        if: runner.os == 'Linux'
+        run: python3 tools/make_licenses.py --check
       - run: cargo fmt --check
         if: runner.os == 'Linux'
       - run: cargo clippy --all-targets -- -D warnings 2>&1 | tee -a check.log

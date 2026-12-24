@@ -1,6 +1,6 @@
 import logo from "../assets/logo/app-icon.svg";
 import { t } from "./i18n";
-import { openRepository } from "./platform";
+import { openLicenses, openRepository } from "./platform";
 import { Dialog, IconButton, report } from "./ui";
 
 export function About(props: { version: string; onClose: () => void }) {
@@ -23,6 +23,12 @@ export function About(props: { version: string; onClose: () => void }) {
         </dd>
         <dt>{t.license}</dt>
         <dd>MIT</dd>
+        <dt>{t.libraries}</dt>
+        <dd>
+          <button type="button" className="link" onClick={() => openLicenses().catch(report)}>
+            {t.showLicenses}
+          </button>
+        </dd>
       </dl>
     </Dialog>
   );

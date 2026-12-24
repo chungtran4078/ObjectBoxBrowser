@@ -301,6 +301,8 @@ export const zh: Texts = {
   version: (version) => `版本 ${version}`,
   author: "作者",
   license: "许可证",
+  libraries: "第三方库",
+  showLicenses: "查看许可证",
   wentWrong: (message) => `此视图出现问题：${message}`,
   restartView: "重新加载视图",
   openDatabase: "打开 ObjectBox 数据库",

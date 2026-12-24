@@ -320,6 +320,9 @@ export const en = {
   version: (version: string) => `Version ${version}`,
   author: "Author",
   license: "License",
+  /** The libraries that are part of the app, not the one of ObjectBox. */
+  libraries: "Libraries",
+  showLicenses: "Show licenses",
   wentWrong: (message: string) => `Something went wrong in this view: ${message}`,
   restartView: "Restart view",
   openDatabase: "Open ObjectBox database",

@@ -76,6 +76,12 @@ export async function openRepository() {
   else window.open("https://github.com/chungtran4078/ObjectBoxBrowser");
 }
 
+/** The licenses of the libraries, a file that comes with the app. */
+export async function openLicenses() {
+  if (inApp) await invoke("open_licenses");
+  else window.open("https://github.com/chungtran4078/ObjectBoxBrowser/blob/main/THIRD_PARTY_LICENSES.txt");
+}
+
 /** A file given on the command line. */
 export const launchFile = async () => (inApp ? invoke<string | null>("launch_file") : null);
 

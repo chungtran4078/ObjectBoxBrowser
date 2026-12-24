@@ -14,6 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::time::Duration;
 use tauri::ipc::{Channel, Response};
+use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
@@ -63,6 +64,14 @@ fn open_repository(app: AppHandle) -> Result<(), Error> {
 fn open_library_page(app: AppHandle) -> Result<(), Error> {
     let page = "https://github.com/objectbox/objectbox-c/releases";
     app.opener().open_url(page, None::<&str>).map_err(failed)
+}
+
+/// Opens the licenses of the libraries in the text editor of the system.
+#[tauri::command]
+fn open_licenses(app: AppHandle) -> Result<(), Error> {
+    let path = app.path().resolve("THIRD_PARTY_LICENSES.txt", BaseDirectory::Resource);
+    let path = path.map_err(failed)?.to_string_lossy().into_owned();
+    app.opener().open_path(path, None::<&str>).map_err(failed)
 }
 
 /// How often the page was asked about quitting, and the last question that it answered.
@@ -148,6 +157,7 @@ fn main() {
             reveal,
             open_repository,
             open_library_page,
+            open_licenses,
             quit,
             set_unsaved,
             launch_file,

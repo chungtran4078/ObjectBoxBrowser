@@ -302,6 +302,8 @@ export const ja: Texts = {
   version: (version) => `バージョン ${version}`,
   author: "作者",
   license: "ライセンス",
+  libraries: "ライブラリ",
+  showLicenses: "ライセンスを表示",
   wentWrong: (message) => `この画面で問題が発生しました：${message}`,
   restartView: "画面を再読み込み",
   openDatabase: "ObjectBox データベースを開く",

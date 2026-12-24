@@ -120,3 +120,5 @@ To publish a version, set it in `Cargo.toml` and push a tag such as `v0.1.0`. Gi
 ## License
 
 [MIT](LICENSE), by [Chung Tran](https://github.com/chungtran4078). Not affiliated with ObjectBox Ltd.
+
+The app contains other open source software. [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) has its licenses. It comes with every installer and opens from the About dialog.

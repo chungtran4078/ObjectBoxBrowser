@@ -302,6 +302,8 @@ export const vi: Texts = {
   version: (version) => `Phiên bản ${version}`,
   author: "Tác giả",
   license: "Giấy phép",
+  libraries: "Thư viện",
+  showLicenses: "Xem giấy phép",
   wentWrong: (message) => `Màn hình này gặp lỗi: ${message}`,
   restartView: "Tải lại màn hình",
   openDatabase: "Mở database ObjectBox",
