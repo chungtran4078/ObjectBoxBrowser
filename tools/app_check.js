@@ -4,7 +4,9 @@
   const say = (text, exit) => window.__TAURI_INTERNALS__.invoke("automation", { text, exit });
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
   const one = (selector) => document.querySelector(selector);
-  const button = (text) => all("button").find((b) => b.textContent.trim() === text && b.offsetParent);
+  // Tabs in the background are hidden, but keep their place.
+  const isVisible = (element) => element.offsetParent && getComputedStyle(element).visibility === "visible";
+  const button = (text) => all("button").find((b) => b.textContent.trim() === text && isVisible(b));
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
   // A window that is covered, or on a locked screen, gets no frames.
   const frame = () =>
@@ -84,6 +86,32 @@
       return (await request({ cmd: "backups", path: null })).length + " backup";
     });
   };
+  /** Right-click, an UPDATE that starts from the value in the file, and the Delete key. */
+  const editWithSql = () => timed("update with SQL, delete with the key", async () => {
+    const [entity, name] = window.__check.edit;
+    const column = all(".h .title").findIndex((h) => h.innerText.trim() === name);
+    const cell = (row) => all(".row")[row].querySelectorAll(".cell")[column];
+    const gone = all(".row")[1].querySelector(".cell").innerText;
+    const { left, top } = cell(0).getBoundingClientRect();
+    cell(0).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: left + 9, clientY: top + 9 }));
+    (await until("menu", () => button("Update with SQL"), 5000)).click();
+    const editor = await until("editor", () => one(".pane:not([data-off]) .cm-content"), 5000);
+    const sql = await until("statement", () => editor.innerText.includes("WHERE") && editor.innerText, 5000);
+    if (!sql.startsWith(`UPDATE ${entity}\nSET ${name} = 'Edited by the check'\nWHERE`)) throw new Error(`statement: ${sql}`);
+    await run(sql.replace("by the check", "with SQL"));
+    await until("proposed change", () => one(".pending b")?.innerText === "1 changed", 5000);
+    button("Data").click();
+    await until("data", () => loaded() && cell(0).innerText === "Edited with SQL", 5000);
+    cell(1).click();
+    await sleep(30);
+    one(".pane:not([data-off]) [role=grid]").dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true, cancelable: true }));
+    await until("deleted row", () => one(".pending b")?.innerText === "1 changed, 1 deleted", 5000);
+    button("Review").click();
+    (await until("checked", () => { const b = button("Apply 2 changes"); return b && !b.disabled && b; })).click();
+    await until("applied", () => !one("dialog[open]") && !one(".pending"), 10_000);
+    await until("grid without the record", () => loaded() && cell(0).innerText === "Edited with SQL" && all(".row")[1].querySelector(".cell").innerText !== gone, 10_000);
+    return sql.split("\n")[1];
+  });
   /** The window must ask before it closes with changes. The app then ends by itself. */
   const close = async () => {
     await change("Never written");
@@ -231,6 +259,7 @@
     });
     const edits = config.library && config.edit;
     if (edits) await edit(config);
+    if (edits) await editWithSql();
     await sleep(config.idle ?? 0);
     await say("idle");
     await sleep(window.__check?.pause ?? 0);

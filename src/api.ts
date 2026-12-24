@@ -62,6 +62,16 @@ export interface Finished {
   ms: number;
   cut: boolean;
   slow: boolean;
+  /** What an UPDATE would change. The file does not have it yet. */
+  updated?: Updated[];
+}
+
+export interface Updated {
+  /** Position of the entity. */
+  entity: number;
+  id: string;
+  /** Position of the column, the new value as in `Change.set`, and whether the file has it already. */
+  set: [number, string | null, boolean][];
 }
 
 export interface FileEntry {

@@ -43,7 +43,7 @@ With `OBX_LIBRARY` set, it also edits a copy of the file and closes the window w
 ## Structure
 
 - `crates/obx-reader`: LMDB pages and FlatBuffers records. Every offset is checked, because files can be damaged.
-- `crates/obx-sql`: entities as SQLite virtual tables, lookup indexes for joins, and the guard that allows only reading statements.
+- `crates/obx-sql`: entities as SQLite virtual tables, lookup indexes for joins, and the guard that allows only reading statements. `update.rs` has a second kind of connection that also works out an `UPDATE`, but only collects its result.
 - `crates/obx-writer`: loads the ObjectBox library at run time and writes records with it. The only crate that writes to a database.
 - `crates/obx-app`: everything else that is not drawing: sessions, private copies of files, histories, folder scan, export. One entry point, `App::call`, takes a JSON request; the requests are the enum `Request` in `lib.rs`. It knows nothing about Tauri.
 - `src-tauri`: window, menu bar and a few system functions. Keep logic out of it.
@@ -57,6 +57,7 @@ A new request needs: a variant in `Request`, its arm in `App::call`, a test in `
 - **The ID property** is not always called `id`. Use `Property::is_id` or `rowid`.
 - **The library does not check records.** It stores damaged bytes and wrong IDs without an error. Read every record back with `obx-reader` before it is written.
 - **`lock.mdb`:** closing it in our process releases the locks that the library holds on it. Look for other users of a file only before the library opens it.
+- **`UPDATE` in SQL never writes.** Its result becomes pending changes like those made by hand, see `obx-app/src/update.rs` and `addUpdates` in `src/edits.ts`. It works on the file, not on the pending changes.
 - **Loading a file again** with pending changes hides conflicts, because the new state becomes the one to compare with. `refresh` therefore gets the changes and names those to records that differ.
 - **Requests run in parallel,** so answers can arrive in another order. Keep an ID and its values in one state, or a button may act on another record than the one shown.
 - **Positions of entities and columns** can differ after a file is loaded again. Pending changes therefore use names, see `src/edits.ts`.

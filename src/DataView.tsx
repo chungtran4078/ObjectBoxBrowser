@@ -12,16 +12,18 @@ import {
   setValue,
   stored,
   type Target,
+  toCell,
   toRequest,
 } from "./edits";
 import type { ExportSource } from "./ExportDialog";
 import { describe, FilterForm } from "./FilterForm";
-import { count, duration } from "./format";
-import { Grid, type GridColumn, type Row } from "./Grid";
+import { cellDate, count, duration } from "./format";
+import { Grid, type GridColumn, type GridMenu, type Row } from "./Grid";
 import { t } from "./i18n";
 import { Icon, KindIcon } from "./icons";
+import { isMac } from "./platform";
 import { RecordPanel } from "./Record";
-import { conditions, type Filter, type Sort, toSql } from "./sql";
+import { conditions, type Filter, type Sort, toSql, toUpdate } from "./sql";
 import { type Anchor, Button, IconButton, Popover, report, Spinner, useLatest } from "./ui";
 import { ValueForm } from "./ValueForm";
 
@@ -77,6 +79,8 @@ type Shown =
   | "columns"
   | { head: string }
   | { filter: Filter; index: number }
+  /** The records that a right-click is about, and the column under the mouse. */
+  | { menu: string[]; row: string; column: string | undefined }
   /** `original` is what the file contains, in the form of `Change.set`. */
   | { edit: Column; target: Target; original: string | null | undefined };
 
@@ -96,6 +100,8 @@ export function DataView(props: {
   utc: boolean;
   onUtc: () => void;
   onSql: (sql: string, name: string) => void;
+  /** Opens an UPDATE without running it. */
+  onUpdate: (sql: string, name: string, cursor: number) => void;
   onExport: (format?: "csv" | "json") => void;
   exportSource: RefObject<(() => ExportSource | null) | null>;
   /** Null while the file is only viewed. */
@@ -254,8 +260,13 @@ export function DataView(props: {
   const editField = useLatest((at: HTMLElement, column: Column, target: Target, original: string | null | undefined) =>
     setAnchor({ at, show: { edit: column, target, original } }),
   );
+  /** Tells the user why nothing can be changed. */
+  const isLocked = () => {
+    if (entity.locked) report({ message: entity.locked === "sync" ? t.lockedSync : t.lockedTime });
+    return !!entity.locked;
+  };
   const onEditCell = useLatest(async (row: Row, name: string, at: HTMLElement) => {
-    if (entity.locked) return report({ message: entity.locked === "sync" ? t.lockedSync : t.lockedTime });
+    if (isLocked()) return;
     const column = entity.columns.find((c) => c.name === name);
     const id = row[0] as string;
     if (!column || changes.get(id)?.action === "delete") return;
@@ -308,6 +319,48 @@ export function DataView(props: {
     const next = remove(edits ?? [], entity.name, ids);
     if (next.length > MAX_CHANGES) return report({ message: t.tooManyChanges(MAX_CHANGES) });
     props.onEdits(() => next);
+  };
+
+  const removeNow = useLatest(removeRecords);
+  /** Also switches editing on. */
+  const deleteRecords = async (ids: string[]) => {
+    const left = ids.filter((id) => changes.get(id)?.action !== "delete");
+    if (!left.length || isLocked()) return;
+    if (!edits && !(await props.onStart())) return;
+    removeNow.current(left);
+    if (ids.length > 1) setSelected(new Set());
+  };
+  const deleteKey = (row: Row | undefined) => {
+    if (selected.size) void deleteRecords([...selected]);
+    else if (row?.length && !freshChange) void deleteRecords([row[0] as string]);
+  };
+  const openMenu = ({ index, row, column, at, point }: GridMenu) => {
+    const id = row[0] as string;
+    clearTimeout(opening.current);
+    setCurrent(index);
+    setFresh(null);
+    setAnchor({ at, point, show: { menu: selected.has(id) ? [...selected] : [id], row: id, column } });
+  };
+  /** Opens an UPDATE for these records with the value of one of them. */
+  const openUpdate = async (ids: string[], id: string, name: string | undefined) => {
+    if (isLocked()) return;
+    if (entity.fixed) return report({ message: t.onlyDelete });
+    if (ids.length > MAX_CHANGES) return report({ message: t.tooManyChanges(MAX_CHANGES) });
+    const possible = entity.columns.filter((c) => c.editable && !c.id);
+    const column = possible.find((c) => c.name === name) ?? possible[0];
+    if (!column) return report({ message: t.cannotEdit(name ?? entity.name) });
+    try {
+      const set = changes.get(id)?.set ?? {};
+      const values = await call<Cell[]>({ cmd: "record", session: file.session, entity: index, id });
+      const isSet = Object.hasOwn(set, column.name);
+      const value = isSet ? set[column.name] : stored(column, values[entity.columns.indexOf(column)] ?? null);
+      const date = cellDate(column.kind, toCell(column, value), utc);
+      const note = date ? `${date.join(" ")}${utc ? " UTC" : ""}` : "";
+      const { sql, cursor } = toUpdate(entity, column, value, ids, note);
+      props.onUpdate(sql, entity.name, cursor);
+    } catch (e) {
+      report(e);
+    }
   };
 
   const setFilters = (filters: Filter[]) => props.onView({ ...view, filters });
@@ -438,6 +491,8 @@ export function DataView(props: {
           changes={changes}
           onEdit={editCell}
           editing={canEdit}
+          onMenu={openMenu}
+          onDelete={deleteKey}
         />
         {error && <div className="cover empty err">{props.damaged ?? error}</div>}
         {done && rows === 0 && (
@@ -568,6 +623,48 @@ export function DataView(props: {
             <Icon name="refresh" />
             {t.resetColumns}
           </button>
+        </Popover>
+      )}
+      {anchor && typeof shown === "object" && "menu" in shown && (
+        <Popover at={anchor.at} point={anchor.point} label={t.actions} onClose={close}>
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              void openUpdate(shown.menu, shown.row, shown.column);
+            }}
+          >
+            <Icon name="sql" />
+            {t.updateWithSql}
+          </button>
+          <hr />
+          {shown.menu.length === 1 && changes.get(shown.row)?.action === "delete" ? (
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                props.onEdits((old) => drop(old, changes.get(shown.row)?.key ?? ""));
+              }}
+            >
+              <Icon name="undo" />
+              {t.keepRecord}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="err"
+              onClick={() => {
+                close();
+                void deleteRecords(shown.menu);
+              }}
+            >
+              <Icon name="trash" />
+              <span className="grow">
+                {shown.menu.length === 1 ? t.deleteRecord : `${t.deleteSelected} (${count(shown.menu.length)})`}
+              </span>
+              <kbd>{isMac ? "⌫" : "Del"}</kbd>
+            </button>
+          )}
         </Popover>
       )}
       {anchor && typeof shown === "object" && "head" in shown && (

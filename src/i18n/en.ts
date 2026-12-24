@@ -174,6 +174,12 @@ export const en = {
   deleteRecord: "Delete record",
   deleteSelected: "Delete selected",
   keepRecord: "Do not delete this record",
+  actions: "Actions",
+  updateWithSql: "Update with SQL",
+  updateCollected: (n: number) =>
+    `${plural(n, "record")} will change. Choose “Review” below to see and apply ${n === 1 ? "it" : "them"}.`,
+  updateNothing: "No record changes. None matches, or all have these values already.",
+  updateDropped: "Nothing was changed.",
   willBeDeleted: "This record will be deleted.",
   tooManyCopies: (n: number) => `Duplicate at most ${count(n)} records at once.`,
   tooManyChanges: (n: number) => `At most ${count(n)} changes can be collected. Apply them first.`,

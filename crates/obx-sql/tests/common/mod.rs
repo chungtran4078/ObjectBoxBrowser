@@ -5,6 +5,7 @@ pub fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures").join(name)
 }
 
+#[allow(dead_code)]
 pub fn rows(statement: &mut Statement) -> obx_sql::rusqlite::Result<Vec<Vec<Value>>> {
     let columns = statement.column_count();
     let rows = statement.query_map([], |row| (0..columns).map(|i| row.get(i)).collect())?;

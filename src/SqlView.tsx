@@ -4,7 +4,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type Cell, call, cancel, type Column, failure, type Finished, newJob, type Opened } from "./api";
+import { type Cell, call, cancel, type Column, failure, type Finished, newJob, type Opened, type Updated } from "./api";
 import { editorSetup } from "./editor";
 import type { ExportSource } from "./ExportDialog";
 import { duration, isWhole } from "./format";
@@ -21,6 +21,8 @@ interface Result {
   rows: number;
   done: Finished | null;
   error: string | null;
+  /** Whether the changes of an UPDATE were added to the others. Null until it is known. */
+  added: boolean | null;
 }
 
 export function SqlView(props: {
@@ -28,10 +30,13 @@ export function SqlView(props: {
   id: string;
   name: string;
   initial: string;
+  cursor?: number;
   /** Runs the query right after opening. */
   autorun: boolean;
   onChange: (sql: string) => void;
   onRan: () => void;
+  /** Collects what an UPDATE changes. False if the user did not want to edit. */
+  onUpdated: (updated: Updated[]) => Promise<boolean>;
   onSave: (sql: string) => void;
   active: boolean;
   showRecord: boolean;
@@ -76,7 +81,7 @@ export function SqlView(props: {
     stopRecord();
     view.dispatch(setDiagnostics(view.state, []));
     setCurrent(null);
-    setResult({ job, columns: null, rows: 0, done: null, error: null });
+    setResult({ job, columns: null, rows: 0, done: null, error: null, added: null });
     const update = (change: Partial<Result>) =>
       setResult((old) => (old?.job === job ? { ...old, ...change } : old));
     try {
@@ -84,7 +89,10 @@ export function SqlView(props: {
         { cmd: "run_sql", session: file.session, tab: id, job, sql },
         (event: { columns?: Column[]; rows?: number }) => update(event),
       );
-      update({ done, rows: done.rows, columns: done.columns ?? [] });
+      // The changes themselves are not needed here.
+      const { updated, ...rest } = done;
+      update({ done: { ...rest, updated: updated && [] }, rows: done.rows, columns: done.columns ?? [] });
+      if (updated) update({ added: await props.onUpdated(updated) });
     } catch (e) {
       const { message, offset, cancelled } = failure(e);
       update({ error: cancelled ? t.queryCancelled : message });
@@ -110,6 +118,7 @@ export function SqlView(props: {
       parent: host.current,
       state: EditorState.create({
         doc: props.initial,
+        selection: { anchor: Math.min(props.cursor ?? 0, props.initial.length) },
         extensions: editorSetup(
           file.entities,
           () => void run.current(),
@@ -224,7 +233,7 @@ export function SqlView(props: {
         </Button>
       </div>
       <div className="body line">
-        {result?.columns && !result.error && (
+        {result?.columns && !result.error && !result.done?.updated && (
           <Grid
             source={job}
             total={rows}
@@ -243,7 +252,12 @@ export function SqlView(props: {
             {result.error}
           </div>
         )}
-        {result?.done?.rows === 0 && <div className="cover empty">{t.noRowsReturned}</div>}
+        {result?.done && !result.done.updated && rows === 0 && <div className="cover empty">{t.noRowsReturned}</div>}
+        {result?.done?.updated && result.added !== null && (
+          <div className="cover empty" role="status">
+            {rows === 0 ? t.updateNothing : result.added ? t.updateCollected(rows) : t.updateDropped}
+          </div>
+        )}
       </div>
       <div className="foot">
         {running ? (
@@ -265,7 +279,7 @@ export function SqlView(props: {
             )}
           </>
         ) : (
-          <span>{t.readOnly}</span>
+          <span />
         )}
         <span className="grow" />
         <button type="button" title={t.switchZone} onClick={props.onUtc}>

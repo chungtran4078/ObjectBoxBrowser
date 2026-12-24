@@ -5,6 +5,7 @@ use crate::filter::{self, Filter, Sort};
 use crate::input::is_editable;
 use crate::jobs::Job;
 use crate::snapshot::{Snapshot, Snapshots};
+use crate::update::{self, Updated};
 use crate::{Emit, Error, Result, lock};
 use obx_sql::obx_reader::lmdb::Env;
 use obx_sql::obx_reader::{Database, Entity, Records, Value, decode};
@@ -96,6 +97,9 @@ pub struct Finished {
     pub cut: bool,
     /// A join had to scan a table for every row.
     pub slow: bool,
+    /// The result of an UPDATE. The file does not have it yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub updated: Option<Vec<Updated>>,
 }
 
 /// Receives the kinds and values of a row. Returns false to stop.
@@ -265,7 +269,7 @@ impl Session {
         let rows = job.explain(run())?;
         lock(&grid.ids).shrink_to_fit();
         grid.complete.store(true, Relaxed);
-        Ok(Finished { columns: None, rows, ms: ms(start), cut: false, slow: false })
+        Ok(Finished { columns: None, rows, ms: ms(start), cut: false, slow: false, updated: None })
     }
 
     fn grid(&self, id: &str) -> Result<Arc<Grid>> {
@@ -314,6 +318,19 @@ impl Session {
         let result = Arc::new(Rows { sql: sql.to_owned(), rows: Mutex::default() });
         *lock(&tab.result) = result.clone();
         let start = Instant::now();
+        // This connection only reads, so it refuses an UPDATE. The other one also explains other
+        // problems with the same words.
+        if connection.prepare(sql).is_err() {
+            let updated = job.explain(update::run(self, &self.db, sql, job))?;
+            return Ok(Finished {
+                columns: Some(Vec::new()),
+                rows: updated.iter().filter(|one| one.is_change()).count(),
+                ms: ms(start),
+                cut: false,
+                slow: false,
+                updated: Some(updated),
+            });
+        }
         let run = || -> Result<(Vec<Column>, usize, bool)> {
             let mut statement = connection.prepare(sql)?;
             job.check()?;
@@ -350,7 +367,7 @@ impl Session {
         };
         let (columns, rows, cut) = job.explain(run())?;
         let slow = connection.used_slow_lookup();
-        Ok(Finished { columns: Some(columns), rows, ms: ms(start), cut, slow })
+        Ok(Finished { columns: Some(columns), rows, ms: ms(start), cut, slow, updated: None })
     }
 
     fn tab(&self, id: &str) -> Result<Arc<Tab>> {

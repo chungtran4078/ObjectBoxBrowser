@@ -73,6 +73,45 @@ export const quoteName = (name: string) =>
 
 const quoteText = (text: string) => `'${text.replaceAll("'", "''")}'`;
 
+/** Line ends that the editor would change, and the character that ends SQL, are written as numbers. */
+const textLiteral = (text: string) =>
+  text
+    .split(/([\r\0])/)
+    .map((part, i) => (i % 2 ? `char(${part.charCodeAt(0)})` : quoteText(part)))
+    .filter((part, _, all) => all.length === 1 || part !== "''")
+    .join(" || ");
+
+/** A value in the form of `Change.set`. */
+export function literal(column: Column, value: string | null): string {
+  if (value === null) return "NULL";
+  switch (column.kind) {
+    case "text":
+    case "list":
+    case null:
+      return textLiteral(value);
+    case "bytes":
+      return `x'${value.replace(/\s/g, "")}'`;
+    case "bool":
+      return value;
+    default:
+      // SQL has no unsigned numbers. It shows the largest ones as negative, and reads them so too.
+      if (/^-?\d+$/.test(value)) return String(BigInt.asIntN(64, BigInt(value)));
+      return Number.isFinite(Number(value)) ? value : "NULL";
+  }
+}
+
+/** An UPDATE to start from, and where the cursor belongs in it. */
+export function toUpdate(entity: Entity, column: Column, value: string | null, ids: string[], note = "") {
+  const start = `UPDATE ${quoteName(entity.name)}\nSET ${quoteName(column.name)} = ${literal(column, value)}`;
+  const id = quoteName(entity.columns.find((c) => c.id)?.name ?? "rowid");
+  const where = ids.length === 1 ? `= ${ids[0]}` : `IN (${ids.join(", ")})`;
+  return {
+    sql: `${start}${note && ` -- ${note}`}\nWHERE ${id} ${where}`,
+    // Inside the quotes.
+    cursor: start.endsWith("'") ? start.length - 1 : start.length,
+  };
+}
+
 /** The grid's view as a query. */
 export function toSql(entity: Entity, visible: string[], filters: Filter[], sort: Sort | null): string {
   const all = entity.columns.map((c) => c.name);

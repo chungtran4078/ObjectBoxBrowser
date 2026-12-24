@@ -1,5 +1,5 @@
 // Changes that the user made but did not write to the file yet.
-import type { Cell, Column, Opened } from "./api";
+import type { Cell, Column, Opened, Updated } from "./api";
 import { cellDate, dateParts, digits } from "./format";
 
 export interface Change {
@@ -53,6 +53,38 @@ export function remove(edits: Edits, entity: string, ids: string[]): Edits {
   const gone = new Set(ids);
   const others = edits.filter((c) => c.entity !== entity || c.action === "insert" || !gone.has(c.id ?? ""));
   return [...others, ...ids.map((id): Change => ({ key: newKey(), entity, action: "delete", id, set: {} }))];
+}
+
+/**
+ * Adds what an UPDATE in SQL changes. SQL only knows the file, so records that are marked as
+ * deleted stay deleted.
+ */
+export function addUpdates(edits: Edits, file: Opened, updated: Updated[]): Edits {
+  const place = (entity: string, id: string | null) => `${id}/${entity}`;
+  const known = new Map(edits.filter((c) => c.action !== "insert").map((c) => [place(c.entity, c.id), c]));
+  const replaced = new Map<Change, Change>();
+  const added: Change[] = [];
+  for (const one of updated) {
+    const entity = file.entities[one.entity];
+    const old = known.get(place(entity.name, one.id));
+    if (old?.action === "delete") continue;
+    const set = { ...old?.set };
+    let isNew = false;
+    for (const [column, value, same] of one.set) {
+      const { name } = entity.columns[column];
+      const has = Object.hasOwn(set, name);
+      if (same ? !has : has && set[name] === value) continue;
+      isNew = true;
+      if (same) delete set[name];
+      else set[name] = value;
+    }
+    if (!isNew) continue;
+    if (old) replaced.set(old, { ...old, set });
+    else added.push({ key: newKey(), entity: entity.name, action: "update", id: one.id, set });
+  }
+  if (!replaced.size && !added.length) return edits;
+  const kept = edits.map((c) => replaced.get(c) ?? c).filter((c) => c.action !== "update" || Object.keys(c.set).length);
+  return [...kept, ...added];
 }
 
 export function insert(edits: Edits, entity: string, from: string[] | null): { edits: Edits; keys: string[] } {

@@ -110,14 +110,22 @@ export function Search(props: {
 }
 
 /** A panel next to the element that opened it. */
-export function Popover(props: { at: HTMLElement; onClose: () => void; label: string; children: ReactNode }) {
+export function Popover(props: {
+  at: HTMLElement;
+  /** Where the mouse was, for a menu. */
+  point?: { x: number; y: number };
+  onClose: () => void;
+  label: string;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useLatest(props.onClose);
   useLayoutEffect(() => {
     const panel = ref.current;
     if (!panel) return;
     const place = () => {
-      const from = props.at.getBoundingClientRect();
+      const { point } = props;
+      const from = point ? { left: point.x, bottom: point.y - 4 } : props.at.getBoundingClientRect();
       panel.style.maxHeight = `${innerHeight - 16}px`;
       panel.style.left = `${Math.max(8, Math.min(from.left, innerWidth - panel.offsetWidth - 8))}px`;
       panel.style.top = `${Math.max(8, Math.min(from.bottom + 6, innerHeight - panel.offsetHeight - 8))}px`;
@@ -129,7 +137,7 @@ export function Popover(props: { at: HTMLElement; onClose: () => void; label: st
       panel.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
     }
     return () => resized.disconnect();
-  }, [props.at]);
+  }, [props.at, props.point]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || composing(e)) return;
@@ -142,12 +150,15 @@ export function Popover(props: { at: HTMLElement; onClose: () => void; label: st
     return () => {
       document.removeEventListener("keydown", key, true);
       // Only if the focus was inside, which is now gone.
-      if (document.activeElement === document.body) at.focus({ preventScroll: true });
+      if (document.activeElement !== document.body) return;
+      // A cell cannot have the focus, but its grid can.
+      const target = at.tabIndex >= 0 ? at : at.closest<HTMLElement>("[tabindex]");
+      target?.focus({ preventScroll: true });
     };
   }, [props.at, close]);
   return (
     <>
-      <div className="veil" onPointerDown={() => props.onClose()} />
+      <div className="veil" onPointerDown={() => props.onClose()} onContextMenu={(e) => e.preventDefault()} />
       <div className="pop" ref={ref} role="dialog" aria-label={props.label}>
         {props.children}
       </div>
@@ -158,6 +169,7 @@ export function Popover(props: { at: HTMLElement; onClose: () => void; label: st
 /** Which popover is open, and next to what. */
 export interface Anchor<T = string> {
   at: HTMLElement;
+  point?: { x: number; y: number };
   show: T;
 }
 

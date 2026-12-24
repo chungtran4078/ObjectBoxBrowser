@@ -25,7 +25,7 @@ The app stays a viewer by default. Editing is switched on per file, changes are 
 ### Out of scope
 
 - Writing to an Android emulator or to a device. The user copies the file with `adb`. Files of the iOS Simulator are on the Mac's disk, so they are in scope.
-- `INSERT`, `UPDATE` and `DELETE` in the SQL tab. SQL stays read-only.
+- `INSERT`, `UPDATE` and `DELETE` in the SQL tab. SQL stays read-only. (`UPDATE` was added later, see section 14.)
 - Changing the schema, or creating a database.
 - Entities that use ObjectBox Sync or time series IDs.
 - Editing Flex properties and many-to-many links.
@@ -314,4 +314,6 @@ Restoring a backup replaces the whole file and does not use the library. It is t
 | 7 | All backups are in one list in the settings, not in the menu of each file. |
 | 8 | Long text and JSON are edited in a larger field at the cell, not in the record panel. |
 | 8 | Loading the file again, also after restoring a backup, keeps the pending changes, so it does not ask. It compares the records, says how many are different now, and marks their changes in the review. |
+| 2 | Added: `UPDATE` in the SQL tab, which also changes one column of many records at once. SQLite works out the new values on the snapshot, and they become pending changes. The connection for it can only collect them, at most 10,000 records, and refuses `INSERT`, `DELETE` and new IDs. |
+| 8 | Added: the Delete key, and a menu on right-click that deletes a record or opens an `UPDATE` with its current value. |
 | 6.2, 7 | Added: a file that a copy replaces is backed up too, a damaged file can be replaced by its backup, and a backup itself cannot be changed. |

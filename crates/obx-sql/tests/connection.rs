@@ -31,6 +31,7 @@ fn rejects_everything_but_single_queries() {
     ] {
         assert!(conn.prepare(sql).is_err(), "allowed: {sql}");
     }
+    // Reading connections stay read-only, although others can work out an UPDATE.
     let extension = conn.prepare("SELECT load_extension('x')").err().unwrap();
     assert!(extension.to_string().contains("not authorized"));
     let two = conn.prepare("SELECT 1; SELECT 2").err().unwrap();

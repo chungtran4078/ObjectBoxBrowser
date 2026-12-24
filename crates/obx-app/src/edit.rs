@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 
-const MAX_CHANGES: usize = 10_000;
+pub const MAX_CHANGES: usize = 10_000;
 /// Values that identify a record in the list of changes.
 const SHOWN: usize = 4;
 

@@ -4,6 +4,7 @@ import { CellView, isNumeric } from "./Cell";
 import { type Change, toCell } from "./edits";
 import { LanguageContext, t } from "./i18n";
 import { Icon, KindIcon } from "./icons";
+import { isMac } from "./platform";
 import { useLatest } from "./ui";
 
 const ROW = 34;
@@ -49,6 +50,19 @@ interface Props {
   /** On double-click, and on Enter while `editing`. */
   onEdit?: (row: Row, column: string, at: HTMLElement) => void;
   editing?: boolean;
+  /** On right-click. */
+  onMenu?: (menu: GridMenu) => void;
+  /** On the Delete key, with the current row. */
+  onDelete?: (row: Row | undefined) => void;
+}
+
+export interface GridMenu {
+  index: number;
+  row: Row;
+  column: string | undefined;
+  /** Gets the focus back. */
+  at: HTMLElement;
+  point: { x: number; y: number };
 }
 
 /** Loads pages of rows as they come into view. */
@@ -189,7 +203,29 @@ export function Grid(props: Props) {
       const at = Math.max(0, columns.findIndex((column) => column.key === picked.current));
       e.preventDefault();
       if (values?.length && cells[at]) props.onEdit(values, columns[at].key, cells[at]);
+    } else if ((e.key === "Delete" || (isMac && e.key === "Backspace")) && props.onDelete && !e.shiftKey) {
+      // Not the button or checkbox inside that may have the focus.
+      e.preventDefault();
+      if (!e.repeat) props.onDelete(current === null ? undefined : row(current));
     }
+  };
+  const onContextMenu = (e: React.MouseEvent) => {
+    const at = frame.current;
+    const target = e.target as Element;
+    // From the keyboard, the event comes from the grid itself.
+    const byKey = target === at;
+    const line = byKey ? at.querySelector('.row[aria-selected="true"]') : target.closest(".row");
+    if (!props.onMenu || !at || !line) return;
+    e.preventDefault();
+    const index = Number(line.getAttribute("aria-rowindex")) - 2;
+    const values = row(index);
+    if (!values?.length) return;
+    const cells = [...line.querySelectorAll(".cell")];
+    const place = byKey ? Math.max(0, columns.findIndex((c) => c.key === picked.current)) : cells.indexOf(target.closest(".cell") as Element);
+    const box = (cells[place] ?? line).getBoundingClientRect();
+    const point = byKey ? { x: box.left, y: box.bottom } : { x: e.clientX, y: e.clientY };
+    at.focus({ preventScroll: true });
+    props.onMenu({ index, row: values, column: columns[place]?.key, at, point });
   };
 
   const select = !!props.onSelect;
@@ -227,6 +263,7 @@ export function Grid(props: Props) {
       aria-colcount={columns.length}
       tabIndex={0}
       onKeyDown={onKeyDown}
+      onContextMenu={onContextMenu}
     >
       <div className="across" ref={box}>
         <div className="canvas" style={{ width }}>

@@ -89,11 +89,35 @@ export const ERRORS: Record<string, [string, string, string, string]> = {
   "the database is damaged: {}": [
     "Database bị hỏng: {}", "数据库已损坏：{}", "База данных повреждена: {}", "データベースが破損しています：{}",
   ],
-  "only queries that read data are allowed": [
-    "Chỉ được chạy truy vấn đọc dữ liệu.",
-    "只允许读取数据的查询。",
-    "Разрешены только запросы на чтение данных.",
-    "データを読み取るクエリのみ実行できます。",
+  "only SELECT and UPDATE are possible here": [
+    "Ở đây chỉ chạy được SELECT và UPDATE.",
+    "此处只能运行 SELECT 和 UPDATE。",
+    "Здесь можно выполнять только SELECT и UPDATE.",
+    "ここで実行できるのは SELECT と UPDATE だけです。",
+  ],
+  "one UPDATE can change at most {} records": [
+    "Một lệnh UPDATE chỉ thay đổi được tối đa {} bản ghi.",
+    "一条 UPDATE 最多可更改 {} 条记录。",
+    "Одна команда UPDATE может изменить не более {} записей.",
+    "1 回の UPDATE で変更できるレコードは {} 件までです。",
+  ],
+  "The new values are too large. Change fewer records at once.": [
+    "Các giá trị mới quá lớn. Hãy thay đổi ít bản ghi hơn mỗi lần.",
+    "新值过大。请减少每次更改的记录数。",
+    "Новые значения слишком велики. Изменяйте меньше записей за раз.",
+    "新しい値が大きすぎます。一度に変更するレコードを減らしてください。",
+  ],
+  "Write bytes as x'0aff'.": [
+    "Hãy viết byte theo dạng x'0aff'.",
+    "请将字节写成 x'0aff' 的形式。",
+    "Записывайте байты в виде x'0aff'.",
+    "バイト列は x'0aff' の形で書いてください。",
+  ],
+  "Bytes do not fit into this field.": [
+    "Trường này không chứa được dữ liệu byte.",
+    "此字段不能存放字节数据。",
+    "Байты нельзя записать в это поле.",
+    "このフィールドにはバイト列を入れられません。",
   ],
   "run one statement at a time": [
     "Mỗi lần chỉ chạy một câu lệnh.",

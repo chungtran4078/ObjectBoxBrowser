@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Column, Kind, Opened } from "../api";
 import {
+  addUpdates,
   type Edits,
   find,
   fromInput,
@@ -120,4 +121,25 @@ test("times around a change of the clock", () => {
     if (zone === undefined) delete process.env.TZ;
     else process.env.TZ = zone;
   }
+});
+
+test("an UPDATE joins the changes made by hand", () => {
+  const columns = [column("text", "name"), column("number", "age")];
+  const file = { entities: [{ name: "Person", columns }] } as unknown as Opened;
+  let edits = setValue([], one, "name", "by hand", "A");
+  edits = remove(edits, "Person", ["8"]);
+  const next = addUpdates(edits, file, [
+    { entity: 0, id: "7", set: [[1, "5", false]] },
+    { entity: 0, id: "8", set: [[1, "5", false]] },
+    { entity: 0, id: "9", set: [[0, "B", false], [1, "5", true]] },
+  ]);
+  expect(find(next, one)?.set).toEqual({ name: "by hand", age: "5" });
+  // SQL does not know that this one is deleted.
+  expect(find(next, { entity: "Person", id: "8" })?.action).toBe("delete");
+  expect(find(next, { entity: "Person", id: "9" })?.set).toEqual({ name: "B" });
+  // Back to what the file has.
+  const back = addUpdates(next, file, [{ entity: 0, id: "9", set: [[0, "A", true]] }]);
+  expect(back).toHaveLength(2);
+  // Nothing new, so there is nothing to undo.
+  expect(addUpdates(next, file, [{ entity: 0, id: "9", set: [[0, "B", false], [1, "5", true]] }])).toBe(next);
 });

@@ -2,13 +2,14 @@
 use crate::index::{Index, hash};
 use crate::kind::Kind;
 use crate::names::quote;
+use crate::update;
 use crate::{Activity, Shared};
 use obx_reader::{PropertyType, Records, Value, decode};
 use rusqlite::ffi::{self, SQLITE_INTERRUPT, sqlite3_vtab, sqlite3_vtab_cursor};
 use rusqlite::types::{Null, ValueRef};
 use rusqlite::vtab::{
-    Context, CreateVTab, Filters, IndexConstraintOp, IndexInfo, Module, VTab, VTabConnection,
-    VTabCursor, VTabKind,
+    Context, CreateVTab, Filters, IndexConstraintOp, IndexInfo, Inserts, Module, UpdateVTab,
+    Updates, VTab, VTabConnection, VTabCursor, VTabKind,
 };
 use rusqlite::{Connection, Error, Result};
 use std::borrow::Cow;
@@ -23,12 +24,16 @@ const MODULE_NAME: &CStr = c"objectbox";
 pub(crate) struct Aux {
     pub shared: Arc<Shared>,
     pub activity: Arc<Activity>,
+    /// Where an UPDATE puts its result. None if only reading is possible.
+    pub collector: Option<update::Shared>,
 }
 
 /// Creates one virtual table per entity.
 pub(crate) fn attach(conn: &Connection, aux: &Aux) -> Result<()> {
-    const MODULE: Module<Table> = Module::read_only_module();
-    conn.create_module(MODULE_NAME, &MODULE, Some(aux.clone()))?;
+    const READ: Module<Table> = Module::read_only_module();
+    const UPDATE: Module<Table> = Module::update_module();
+    let module = if aux.collector.is_some() { &UPDATE } else { &READ };
+    conn.create_module(MODULE_NAME, module, Some(aux.clone()))?;
     for (position, table) in aux.shared.tables.iter().enumerate() {
         let name = quote(&table.name);
         conn.execute_batch(&format!(
@@ -179,6 +184,34 @@ unsafe impl VTab for Table {
 
 impl CreateVTab for Table {
     const KIND: VTabKind = VTabKind::Default;
+}
+
+impl UpdateVTab for Table {
+    fn delete(&mut self, _: ValueRef<'_>) -> Result<()> {
+        Err(Error::ModuleError("only UPDATE is possible".into()))
+    }
+
+    fn insert(&mut self, _: &Inserts<'_>) -> Result<i64> {
+        Err(Error::ModuleError("only UPDATE is possible".into()))
+    }
+
+    /// Keeps the new values. SQLite calls this after it has found all of them.
+    fn update(&mut self, args: &Updates<'_>) -> Result<()> {
+        let collector = self.aux.collector.as_ref().expect("tables for reading have no update");
+        let mut collector = update::lock(collector);
+        if collector.rows.len() == collector.max_rows {
+            collector.is_full = true;
+            return Err(Error::ModuleError("too many records".into()));
+        }
+        // The old and the new ID come before the columns.
+        let set = |column: &Option<usize>| match column {
+            Some(column) => args.get(column + 2),
+            None => args.get(1),
+        };
+        let values = collector.columns.iter().map(set).collect::<Result<_>>()?;
+        collector.rows.push((args.get(0)?, values));
+        Ok(())
+    }
 }
 
 impl Table {
@@ -346,6 +379,10 @@ unsafe impl VTabCursor for TableCursor<'_> {
     }
 
     fn column(&self, ctx: &mut Context, column: c_int) -> Result<()> {
+        // An UPDATE passes on all columns, but only needs those that it sets.
+        if ctx.no_change() {
+            return Ok(());
+        }
         // The ID comes from the key, which avoids reading the record.
         if Some(column) == self.table.id_column {
             return ctx.set_result(self.id);

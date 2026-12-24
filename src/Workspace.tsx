@@ -1,7 +1,7 @@
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { call, cancel, failure, newJob, type Opened, type QueryEntry } from "./api";
+import { call, cancel, failure, newJob, type Opened, type QueryEntry, type Updated } from "./api";
 import { DataView, type Layout, type View } from "./DataView";
-import { type Edits, markOutdated, tally } from "./edits";
+import { addUpdates, type Edits, markOutdated, MAX_CHANGES, tally } from "./edits";
 import type { ExportSource } from "./ExportDialog";
 import { count, displayName, shortPath } from "./format";
 import { HistoryPanel } from "./History";
@@ -21,6 +21,8 @@ interface Tab {
   name: string;
   sql: string;
   autorun?: boolean;
+  /** Where the cursor starts. */
+  cursor?: number;
 }
 
 /** What reopening a file restores. */
@@ -50,7 +52,13 @@ export interface WorkspaceActions {
 
 const EMPTY: View = { filters: [], sort: null };
 let tabs = 0;
-const newTab = (sql: string, name: string, autorun = false): Tab => ({ id: `t${++tabs}`, name, sql, autorun });
+const newTab = (sql: string, name: string, autorun = false, cursor?: number): Tab => ({
+  id: `t${++tabs}`,
+  name,
+  sql,
+  autorun,
+  cursor,
+});
 
 export function Workspace(props: {
   file: Opened;
@@ -125,6 +133,21 @@ export function Workspace(props: {
     if (edits.length) return setDialog("discard");
     setPast([]);
     setEditing(false);
+  };
+  const add = useLatest((updated: Updated[]) => {
+    const next = addUpdates(edits, file, updated);
+    if (next.length > MAX_CHANGES) {
+      report({ message: t.tooManyChanges(MAX_CHANGES) });
+      return false;
+    }
+    change(() => next);
+    return true;
+  });
+  /** Collects the changes of an UPDATE like those made by hand. */
+  const addUpdated = async (updated: Updated[]) => {
+    const isChange = updated.some((one) => one.set.some(([, , same]) => !same));
+    if (!isChange && !edits.length) return true;
+    return (await startEditing()) && add.current(updated);
   };
   const undo = useLatest(() => {
     if (!past.length) return;
@@ -226,10 +249,10 @@ export function Workspace(props: {
     };
   }, [store]);
 
-  const openTab = (sql: string, name?: string, autorun = false) => {
+  const openTab = (sql: string, name?: string, autorun = false, cursor?: number) => {
     let number = 1;
     while (open.some((tab) => tab.name === `SQL ${number}`)) number++;
-    const tab = newTab(sql, name || `SQL ${number}`, autorun);
+    const tab = newTab(sql, name || `SQL ${number}`, autorun, cursor);
     setOpen((old) => [...old, tab]);
     setFront(tab.id);
   };
@@ -407,6 +430,7 @@ export function Workspace(props: {
                 utc={utc}
                 onUtc={props.onUtc}
                 onSql={(sql, name) => openTab(sql, name, true)}
+                onUpdate={(sql, name, cursor) => openTab(sql, name, false, cursor)}
                 onExport={props.onExport}
                 exportSource={props.exportSource}
                 edits={editing ? edits : null}
@@ -423,12 +447,14 @@ export function Workspace(props: {
                 id={tab.id}
                 name={tab.name}
                 initial={tab.sql}
+                cursor={tab.cursor}
                 autorun={!!tab.autorun}
                 onChange={(sql) =>
                   setOpen((old) => old.map((o) => (o.id === tab.id ? { ...o, sql, autorun: false } : o)))
                 }
                 onRan={() => setRan((n) => n + 1)}
                 onSave={save}
+                onUpdated={addUpdated}
                 active={front === tab.id}
                 showRecord={panel === "record"}
                 onShowRecord={showRecord}

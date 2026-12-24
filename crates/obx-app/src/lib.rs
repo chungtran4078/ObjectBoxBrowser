@@ -12,6 +12,7 @@ mod scan;
 mod session;
 mod snapshot;
 mod store;
+mod update;
 
 pub use error::{Error, Result};
 

@@ -1,13 +1,15 @@
-//! Runs read-only SQL on ObjectBox database files.
+//! Runs SQL on ObjectBox database files. Nothing here writes to them.
 mod index;
 mod kind;
 mod names;
 mod table;
+mod update;
 
 pub use kind::Kind;
 pub use names::{quote, unique};
 pub use obx_reader;
 pub use rusqlite;
+pub use update::{Update, UpdateConnection};
 
 use obx_reader::Database;
 use rusqlite::fallible_iterator::FallibleIterator;
@@ -26,8 +28,10 @@ pub enum Error {
     Read(#[from] obx_reader::Error),
     #[error(transparent)]
     Sql(#[from] rusqlite::Error),
-    #[error("only queries that read data are allowed")]
+    #[error("only SELECT and UPDATE are possible here")]
     NotAQuery,
+    #[error("one UPDATE can change at most {0} records")]
+    TooManyRecords(usize),
     #[error("run one statement at a time")]
     SeveralStatements,
 }
@@ -96,7 +100,11 @@ impl SqlDatabase {
         let activity = Arc::new(Activity::default());
         table::attach(
             &conn,
-            &table::Aux { shared: self.shared.clone(), activity: activity.clone() },
+            &table::Aux {
+                shared: self.shared.clone(),
+                activity: activity.clone(),
+                collector: None,
+            },
         )?;
         conn.authorizer(Some(authorize))?;
         Ok(SqlConnection { conn, activity })
@@ -116,6 +124,20 @@ fn authorize(context: AuthContext<'_>) -> Authorization {
     }
 }
 
+/// Prepares the only statement in `sql`.
+fn single<'a>(conn: &'a Connection, sql: &str) -> Result<Statement<'a>> {
+    let mut batch = Batch::new(conn, sql);
+    let first = batch.next().map_err(|error| match error.sqlite_error_code() {
+        Some(ErrorCode::AuthorizationForStatementDenied) => Error::NotAQuery,
+        _ => Error::Sql(error),
+    });
+    let statement = first?.ok_or(Error::NotAQuery)?;
+    if !matches!(batch.next(), Ok(None)) {
+        return Err(Error::SeveralStatements);
+    }
+    Ok(statement)
+}
+
 pub struct SqlConnection {
     conn: Connection,
     activity: Arc<Activity>,
@@ -126,15 +148,7 @@ impl SqlConnection {
     pub fn prepare(&self, sql: &str) -> Result<Statement<'_>> {
         self.activity.cancelled.store(false, Relaxed);
         self.activity.slow_lookup.store(false, Relaxed);
-        let mut batch = Batch::new(&self.conn, sql);
-        let first = batch.next().map_err(|error| match error.sqlite_error_code() {
-            Some(ErrorCode::AuthorizationForStatementDenied) => Error::NotAQuery,
-            _ => Error::Sql(error),
-        });
-        let statement = first?.ok_or(Error::NotAQuery)?;
-        if !matches!(batch.next(), Ok(None)) {
-            return Err(Error::SeveralStatements);
-        }
+        let statement = single(&self.conn, sql)?;
         if !statement.readonly() || statement.column_count() == 0 {
             return Err(Error::NotAQuery);
         }

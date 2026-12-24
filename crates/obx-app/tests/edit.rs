@@ -460,3 +460,97 @@ fn recognizes_another_file_with_the_same_number() {
     assert_eq!(error["message"], "The file changed since it was opened. Reload it first.");
     assert_eq!(fs::read(&editor.path).unwrap(), other);
 }
+
+impl Editor {
+    fn sql(&self, sql: &str) -> Value {
+        json!({"cmd": "run_sql", "session": self.session(), "tab": "t", "job": "s", "sql": sql})
+    }
+
+    /// The changes of an UPDATE as the interface sends them back.
+    fn changes(&self, answer: &Value) -> Vec<Value> {
+        let updated = answer["updated"].as_array().unwrap().iter();
+        let change = |one: &Value| {
+            let set = one["set"].as_array().unwrap().iter();
+            let set: Vec<_> = set.filter(|v| v[2] == false).map(|v| json!([v[0], v[1]])).collect();
+            json!({"key": one["id"], "entity": one["entity"], "action": "update", "id": one["id"],
+                "set": set})
+        };
+        updated.map(change).filter(|c| c["set"] != json!([])).collect()
+    }
+}
+
+#[test]
+fn an_update_in_sql_only_proposes_changes() {
+    let editor = Editor::without_library("data.mdb");
+    let before = fs::read(&editor.path).unwrap();
+    let sql = "UPDATE Person SET name = 'New', age = age * 2.0, photo = x'0AFF', team = NULL,
+        place = '[1, 2.5]' WHERE id = 1";
+    let answer = editor.client.call(editor.sql(sql));
+    let person = editor.entity("Person");
+    let set =
+        |name: &str, value: Value, same: bool| json!([editor.column("Person", name), value, same]);
+    assert_eq!(
+        answer["updated"],
+        json!([{"entity": person, "id": "1", "set": [
+            set("name", json!("New"), false),
+            set("age", json!("40"), false),
+            set("photo", json!("0aff"), false),
+            set("team", json!(null), false),
+            set("place", json!("[1, 2.5]"), false),
+        ]}])
+    );
+    assert_eq!((&answer["rows"], &answer["columns"]), (&json!(1), &json!([])));
+
+    // Values that the file has already are no change.
+    let same = editor.client.call(editor.sql("UPDATE Person SET name = name, born = born"));
+    assert_eq!(same["rows"], 0);
+    assert_eq!(same["updated"].as_array().unwrap().len(), 20);
+    assert!(editor.changes(&same).is_empty());
+
+    assert_eq!(fs::read(&editor.path).unwrap(), before);
+    let rows = editor.client.call(editor.sql("SELECT name FROM Person WHERE id = 1"));
+    assert_eq!((&rows["rows"], rows.get("updated")), (&json!(1), None));
+}
+
+#[test]
+fn an_update_in_sql_names_what_is_wrong() {
+    let editor = Editor::without_library("data.mdb");
+    for (sql, message) in [
+        ("UPDATE Ticket SET title = 'x'", "Records of Ticket cannot be changed."),
+        ("UPDATE Person SET id = 5", "id: This field cannot be edited."),
+        ("UPDATE Person SET rowid = 5", "rowid: This field cannot be edited."),
+        (
+            "UPDATE Person SET age = 'old'",
+            "age: Enter a whole number from -2147483648 to 2147483647.",
+        ),
+        (
+            "UPDATE Person SET age = 1.5",
+            "age: Enter a whole number from -2147483648 to 2147483647.",
+        ),
+        ("UPDATE Person SET photo = 'ab'", "photo: Write bytes as x'0aff'."),
+        ("UPDATE Person SET name = x'00'", "name: Bytes do not fit into this field."),
+        ("DELETE FROM Person", "only SELECT and UPDATE are possible here"),
+        ("INSERT INTO Team(name) VALUES ('x')", "only SELECT and UPDATE are possible here"),
+        ("SELECT nope FROM Person", "no such column: nope"),
+        ("UPDATE Person SET nope = 1", "no such column: nope"),
+    ] {
+        assert_eq!(editor.client.fail(editor.sql(sql))["message"], message, "{sql}");
+    }
+    let error = editor.client.fail(editor.sql("UPDATE Person SET name = nope"));
+    assert_eq!(error["offset"], 25, "{error}");
+}
+
+#[test]
+fn applies_an_update_from_sql() {
+    let Some(mut editor) = Editor::new("data.mdb") else { return };
+    let sql = "UPDATE Person SET name = upper(name), age = age + 1 WHERE id <= 3";
+    let changes = editor.changes(&editor.client.call(editor.sql(sql)));
+    assert_eq!(changes.len(), 3);
+    assert!(editor.check(&changes).iter().all(|answer| answer["problem"].is_null()));
+    editor.apply(&changes);
+    let sql = "SELECT group_concat(name || age, ',') FROM Person WHERE id <= 4";
+    editor.client.call(editor.sql(sql));
+    let rows = editor.client.call(json!({"cmd": "sql_rows", "session": editor.session(),
+        "tab": "t", "start": 0, "end": 1}));
+    assert_eq!(rows, json!([["PERSON 021,PERSON 122,PERSON 223,Person 323"]]));
+}

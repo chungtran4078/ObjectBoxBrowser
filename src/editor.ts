@@ -18,8 +18,8 @@ import { quoteName } from "./sql";
 const KEYWORDS =
   "all and as asc between by case cast collate cross current_date current_time current_timestamp desc distinct else " +
   "end escape except exists filter first from full glob group having in inner intersect is join last left like limit " +
-  "materialized natural not null nulls offset on or order outer over partition recursive right select then union " +
-  "using values when where window with";
+  "materialized natural not null nulls offset on or order outer over partition recursive right select set then union " +
+  "update using values when where window with";
 
 /** Offers only what the app can run, and does not quote names because of capital letters. */
 const DIALECT = SQLDialect.define({ ...SQLite.spec, keywords: KEYWORDS, caseInsensitiveIdentifiers: true });

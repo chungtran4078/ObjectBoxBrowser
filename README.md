@@ -14,7 +14,7 @@ Open a `data.mdb` file, look at the data, and change it with a double-click. No 
 ## Features
 
 - **Browse:** entities with record counts, filters, sorting, and a panel that shows a record with its JSON formatted.
-- **SQL:** read-only SQLite syntax with joins across entities, completion and cancellation.
+- **SQL:** SQLite syntax with joins across entities, completion and cancellation. `UPDATE` proposes changes, which you review like any other.
 - **History:** opened files and executed queries, with labels, saved queries and search. Reopening a file restores your tabs and filters.
 - **Editing:** double-click a value to change it, add and delete records. Changes are reviewed first, and the file is backed up. See [edit records](#edit-records).
 - **Folder scan:** finds every ObjectBox database below a folder.
@@ -45,6 +45,8 @@ Drop a file or a folder on the window, or pass it on the command line. Shortcuts
 | Cmd E | Export |
 | Cmd R | Load the file again |
 | Double-click | Switch on editing and change this value |
+| Delete | Delete the selected records, or the one clicked last. On macOS also the backspace key |
+| Right-click | Update this value with SQL, or delete the record |
 | Enter, Cmd Z | While editing: change the value clicked last, take back the last change |
 | Cmd , | Settings: language, light or dark, backups, ObjectBox library |
 
@@ -57,14 +59,22 @@ JOIN Invoice i ON i.customerUuid = c.uuid
 GROUP BY c.name
 ```
 
+`UPDATE` is the only statement that changes something. It does not write to the file: the records it would change are added to the other changes, see below. To start from a finished statement, right-click a value and choose "Update with SQL".
+
+```sql
+UPDATE Customer
+SET name = trim(name)
+WHERE name LIKE ' %'
+```
+
 ## Edit records
 
 1. Double-click a value in the table. This switches on editing for the open file, and the top bar changes its color. The first time, the app asks for the ObjectBox library, see below.
-2. Change values, add records, or delete and duplicate selected ones. An entity without records has the button "Add record".
+2. Change values, add records, or delete and duplicate selected ones. The Delete key and the menu on right-click also delete, and `UPDATE` in an SQL tab changes many records at once. An entity without records has the button "Add record".
 3. Choose "Review" to see every change, then "Apply". Nothing is written before that.
 4. "Editing" in the top bar switches editing off again.
 
-- **ObjectBox library:** changes are written by ObjectBox's own library, so that indexes, unique values and relations stay correct. Its license does not clearly allow this app to include it. Download version 4 or 5 from [objectbox-c](https://github.com/objectbox/objectbox-c/releases), and choose the file `libobjectbox` when the app asks for it. Viewing, SQL and export do not need it.
+- **ObjectBox library:** changes are written by ObjectBox's own library, so that indexes, unique values and relations stay correct. Its license does not clearly allow this app to include it. Download version 4 or 5 from [objectbox-c](https://github.com/objectbox/objectbox-c/releases), and choose the file `libobjectbox` when the app asks for it. Viewing, queries and export do not need it.
 - **Backups:** the file is copied before every change. The newest 5 copies per file are kept and can be restored from the settings.
 - **Files in use:** close the app that has the file open first, or write the changes to a copy.
 - **Conflicts:** if a record was changed in the file in the meantime, nothing is written until you have loaded the file again.
