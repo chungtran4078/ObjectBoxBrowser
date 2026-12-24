@@ -1,9 +1,6 @@
-"""Write the license files that come with the app.
+"""Write THIRD_PARTY_LICENSES.txt, the licenses of everything that is built into the app.
 
-- THIRD_PARTY_LICENSES.txt: the licenses of everything that is built into the app.
-- src-tauri/license.rtf: LICENSE for the window that macOS shows when it opens the installer.
-
-Run it after a dependency changed. With --check it writes nothing and fails if a file is old.
+Run it after a dependency changed. With --check it writes nothing and fails if the file is old.
 """
 
 import json
@@ -186,31 +183,15 @@ def third_party():
     return "\n".join(out) + "\n"
 
 
-def installer_license():
-    """LICENSE as RTF. For plain text, the installer of Tauri adds fixed styles, which make
-    three letters of the name bold."""
-    text = (ROOT / "LICENSE").read_text(encoding="utf-8").strip()
-    assert text.isascii() and not set(text) & set("\\{}")
-    # Lines break where the window ends, not where they do in LICENSE.
-    paragraphs = [" ".join(p.split("\n")) for p in text.split("\n\n")]
-    body = "\\par\\par\n".join(paragraphs)
-    # In a larger size it does not fit, and the window then opens at the end of the text.
-    return "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0\\fswiss Helvetica;}}\n\\f0\\fs22 " + body + "\n}\n"
-
-
 def main():
-    files = {
-        ROOT / "THIRD_PARTY_LICENSES.txt": third_party(),
-        ROOT / "src-tauri" / "license.rtf": installer_license(),
-    }
-    check = "--check" in sys.argv[1:]
-    old = [path for path, text in files.items() if not path.exists() or path.read_text(encoding="utf-8") != text]
-    for path in old:
-        print(f"{'old' if check else 'written'}: {path.relative_to(ROOT).as_posix()}")
-        if not check:
-            path.write_text(files[path], encoding="utf-8", newline="\n")
-    if check and old:
-        sys.exit("Run tools/make_licenses.py and commit the result.")
+    path = ROOT / "THIRD_PARTY_LICENSES.txt"
+    text = third_party()
+    if path.exists() and path.read_text(encoding="utf-8") == text:
+        return
+    if "--check" in sys.argv[1:]:
+        sys.exit(f"{path.name} is old. Run tools/make_licenses.py and commit the result.")
+    path.write_text(text, encoding="utf-8", newline="\n")
+    print(f"written: {path.name}")
 
 
 if __name__ == "__main__":

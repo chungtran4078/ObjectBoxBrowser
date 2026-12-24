@@ -1,6 +1,6 @@
 # ObjectBox Browser
 
-Desktop app (Tauri 2) to view, query and edit ObjectBox `data.mdb` files. Read-only unless edit mode is on: only `obx-writer` may write to a user's database, and only from `apply_changes`. `restore_backup` is the one other request that replaces a user's file. The design and the file format are in `docs/superpowers/specs/2026-12-24-objectbox-browser-design.md`, the design of editing in `2026-12-24-edit-records-design.md` next to it.
+Desktop app (Tauri 2) to view, query and edit ObjectBox `data.mdb` files. Read-only unless edit mode is on, which a double-click on a cell starts: only `obx-writer` may write to a user's database, and only from `apply_changes`. `restore_backup` is the one other request that replaces a user's file. The design and the file format are in `docs/superpowers/specs/2026-12-24-objectbox-browser-design.md`, the design of editing in `2026-12-24-edit-records-design.md` next to it.
 
 ## Commands
 
@@ -64,7 +64,7 @@ A new request needs: a variant in `Request`, its arm in `App::call`, a test in `
 - **The grid** draws only visible rows and scrolls them itself. An element as high as all rows makes WebKit use over 1 GB of memory.
 - **Slow work** takes a job name and must stay cancellable. Events of a job can arrive late, so `call()` drops those after the answer. The answer must therefore contain the complete result.
 - **Versions:** the minor versions of the Tauri packages in `package.json` and `Cargo.lock` must match, and `react` must equal `react-dom`. `tauri-plugin-dialog` and `tauri-plugin-fs` are held back because later versions need Rust 1.94.
-- **Licenses:** after a change of dependencies, run `python3 tools/make_licenses.py` and commit `THIRD_PARTY_LICENSES.txt`. CI fails if it is old. The script also writes `src-tauri/license.rtf` from `LICENSE`, because Tauri adds wrong styles to plain text in the macOS installer.
+- **Licenses:** after a change of dependencies, run `python3 tools/make_licenses.py` and commit `THIRD_PARTY_LICENSES.txt`. CI fails if it is old. `tauri.macos.conf.json` removes `licenseFile`, so that the macOS installer opens without a license window.
 - **Icons** in `src-tauri/icons` come from `assets/logo/icons`. Do not run `tauri icon`, it would overwrite them.
 - **Windows paths:** `fs::canonicalize` adds the prefix `\\?\`. Use the path that the app returns.
 
