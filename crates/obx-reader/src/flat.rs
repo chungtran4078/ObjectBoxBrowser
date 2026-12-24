@@ -37,6 +37,10 @@ impl<'a> Table<'a> {
         self.field(slot)?.map(|at| array(self.data, at)).transpose()
     }
 
+    pub fn raw(&self, slot: usize, width: usize) -> Result<Option<&'a [u8]>> {
+        self.field(slot)?.map(|at| slice(self.data, at, width)).transpose()
+    }
+
     /// Start of the elements and their count.
     fn vector(&self, slot: usize) -> Result<Option<(usize, usize)>> {
         let Some(field) = self.field(slot)? else {

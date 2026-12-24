@@ -31,7 +31,8 @@
     "homepage": "https://github.com/chungtran4078/ObjectBoxBrowser",
     "license": "MIT",
     "licenseFile": "../LICENSE",
-    "shortDescription": "View and query ObjectBox database files",
+    "resources": { "../THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt" },
+    "shortDescription": "View, query and edit ObjectBox database files",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

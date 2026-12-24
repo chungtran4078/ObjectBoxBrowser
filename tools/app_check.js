@@ -6,13 +6,19 @@
   const one = (selector) => document.querySelector(selector);
   const button = (text) => all("button").find((b) => b.textContent.trim() === text && b.offsetParent);
   const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+  // A window that is covered, or on a locked screen, gets no frames.
+  const frame = () =>
+    new Promise((done) => {
+      requestAnimationFrame(done);
+      setTimeout(done, 50);
+    });
   const until = async (what, test, limit = 60_000) => {
     const start = performance.now();
     for (;;) {
       const value = test();
       if (value) return value;
       if (performance.now() - start > limit) throw new Error(`timeout: ${what}`);
-      await new Promise((done) => requestAnimationFrame(done));
+      await frame();
     }
   };
   const timed = async (name, run) => {
@@ -23,7 +29,8 @@
     await sleep(window.__check?.pause ?? 0);
   };
   const setValue = (element, value) => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(element, value);
+    const { prototype } = element.tagName === "TEXTAREA" ? HTMLTextAreaElement : HTMLInputElement;
+    Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, value);
     element.dispatchEvent(new Event("input", { bubbles: true }));
   };
   const cells = () => all(".pane:not([data-off]) .row .cell");
@@ -44,6 +51,59 @@
     const failed = one(".pane:not([data-off]) .cover.err");
     if (failed) throw new Error(failed.innerText);
     return foot().split("\n").slice(0, 2).join(", ");
+  };
+  /** Changes the first record. `edit` in the config names the entity and a text column. */
+  const change = async (value) => {
+    const position = () => all(".h .title").findIndex((h) => h.innerText.trim() === window.__check.edit[1]) + 1;
+    const column = await until("text column", position, 5000);
+    const cell = () => all(".row")[0].querySelectorAll(".cell")[column - 1];
+    cell().dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    setValue(await until("value form", () => one(".pop textarea"), 5000), value);
+    await sleep(30);
+    button("Done").click();
+    await until("pending change", () => one(".pending") && cell().innerText === value, 5000);
+    return cell;
+  };
+  const edit = async (config) => {
+    const { invoke, transformCallback } = window.__TAURI_INTERNALS__;
+    const request = (body) =>
+      invoke("request", { body: JSON.stringify(body), events: `__CHANNEL__:${transformCallback(() => {})}` });
+    const { version } = await request({ cmd: "set_library", path: config.library });
+    button("Data").click();
+    const [entity] = config.edit;
+    all(".ents button").find((b) => b.innerText.split("\n")[0] === entity).click();
+    await until("data", () => one(".bar h1").innerText === entity && loaded() && finished(), 10_000);
+    await timed(`edit with library ${version}`, async () => {
+      if (one(".top.editing")) throw new Error("editing is on before it was asked for");
+      const cell = await change("Edited by the check");
+      if (!one(".top.editing")) throw new Error("double-click did not switch editing on");
+      button("Review").click();
+      (await until("checked", () => { const b = button("Apply 1 change"); return b && !b.disabled && b; })).click();
+      await until("applied", () => !one("dialog[open]") && !one(".pending"), 10_000);
+      await until("the new value in the grid", () => loaded() && cell().innerText === "Edited by the check", 10_000);
+      return (await request({ cmd: "backups", path: null })).length + " backup";
+    });
+  };
+  /** The window must ask before it closes with changes. The app then ends by itself. */
+  const close = async () => {
+    await change("Never written");
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    invoke("automation_close");
+    await until("question before closing", () => one("dialog[open]")?.innerText.includes("Discard 1 change?"), 5000);
+    button("Keep editing").click();
+    await until("still open", () => !one("dialog[open]") && one(".pending"));
+    if (navigator.userAgent.includes("Mac")) {
+      invoke("automation_terminate");
+      await until("question before quitting in the Dock", () => one("dialog[open]"), 5000);
+      button("Keep editing").click();
+      await until("not quit", () => !one("dialog[open]") && one(".pending"));
+    }
+    invoke("automation_close");
+    await until("second question", () => one("dialog[open]"), 5000);
+    await say("PASS");
+    all("dialog[open] button").find((b) => b.textContent.trim() === "Discard").click();
+    await sleep(10_000);
+    throw new Error("the app did not quit");
   };
   try {
     const config = window.__check ?? {};
@@ -169,10 +229,13 @@
       all(".about button")[0].click();
       return text.split("\n").filter(Boolean)[1];
     });
+    const edits = config.library && config.edit;
+    if (edits) await edit(config);
     await sleep(config.idle ?? 0);
     await say("idle");
     await sleep(window.__check?.pause ?? 0);
-    await say("PASS", 0);
+    if (edits) await close();
+    else await say("PASS", 0);
   } catch (error) {
     await say(`FAIL ${error.message}\n${document.body.innerText.slice(0, 800)}`, 1);
   }

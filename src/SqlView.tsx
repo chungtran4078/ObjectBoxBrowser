@@ -280,9 +280,10 @@ export function SqlView(props: {
         props.side &&
         createPortal(
           <RecordPanel
-            title={t.row(current + 1)}
+            title={() => t.row(current + 1)}
             source={`${job}/${current}`}
-            load={load}
+            load={async () => ({ id: "", values: await load() })}
+            change={() => undefined}
             columns={result.columns}
             utc={utc}
             onStep={step}

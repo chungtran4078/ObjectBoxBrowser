@@ -11,6 +11,20 @@ pub fn automation(text: String, exit: Option<i32>) {
     }
 }
 
+/// Like a click on the close button of the window.
+#[tauri::command]
+pub fn automation_close(window: tauri::WebviewWindow) {
+    let _ = window.close();
+}
+
+/// Like "Quit" in the Dock.
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn automation_terminate() {
+    let main = objc2::MainThreadMarker::new().expect("commands run on the main thread");
+    objc2_app_kit::NSApplication::sharedApplication(main).terminate(None);
+}
+
 pub fn attach(builder: Builder<Wry>) -> Builder<Wry> {
     builder.on_page_load(|webview, load| {
         if load.event() == PageLoadEvent::Finished {

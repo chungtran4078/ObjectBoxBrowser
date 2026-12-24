@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/obx-app", "crates/obx-reader", "crates/obx-sql", "src-tauri"]
+members = ["crates/obx-app", "crates/obx-reader", "crates/obx-sql", "crates/obx-writer", "src-tauri"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.93"
 authors = ["Chung Tran <chungtran4078@gmail.com>"]

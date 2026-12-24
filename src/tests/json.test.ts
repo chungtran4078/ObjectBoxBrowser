@@ -21,7 +21,7 @@ test("finds keys and values", () => {
 });
 
 test("records become valid JSON", () => {
-  const columns = ["id", "json", "text", "raw", "none", "nan"].map((name) => ({ name, kind: null, id: false }));
+  const columns = ["id", "json", "text", "raw", "none", "nan"].map((name) => ({ name, kind: null, id: false, editable: false }));
   const text = recordJson(columns, [{ num: "9007199254740993" }, '{"a": 1.50}', "{broken", { hex: "00ff", size: 2 }, null, { num: "NaN" }]);
   expect(text).toContain('"id": 9007199254740993');
   expect(text).toContain('"a": 1.50');

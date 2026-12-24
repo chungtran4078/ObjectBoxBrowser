@@ -1,6 +1,7 @@
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Cell, Kind } from "./api";
 import { CellView, isNumeric } from "./Cell";
+import { type Change, toCell } from "./edits";
 import { LanguageContext, t } from "./i18n";
 import { Icon, KindIcon } from "./icons";
 import { useLatest } from "./ui";
@@ -43,6 +44,11 @@ interface Props {
   /** IDs in the first position of a row, if rows can be selected. */
   selected?: Set<string>;
   onSelect?: (index: number, row: Row, range: boolean) => void;
+  /** Changes that are not in the file yet, by ID. */
+  changes?: Map<string, Change>;
+  /** On double-click, and on Enter while `editing`. */
+  onEdit?: (row: Row, column: string, at: HTMLElement) => void;
+  editing?: boolean;
 }
 
 /** Loads pages of rows as they come into view. */
@@ -99,6 +105,8 @@ export function Grid(props: Props) {
   const { total, columns, source } = props;
   const frame = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
+  /** The column of the last click, which Enter edits. */
+  const picked = useRef<string | null>(null);
   const [height, setHeight] = useState(0);
   /** Position in the full list of rows, in pixels. */
   const [top, setTop] = useState(0);
@@ -175,6 +183,12 @@ export function Grid(props: Props) {
       const values = row(current);
       e.preventDefault();
       if (values?.length) props.onSelect(current, values, e.shiftKey);
+    } else if (e.key === "Enter" && props.onEdit && props.editing && current !== null) {
+      const values = row(current);
+      const cells = [...(frame.current?.querySelectorAll<HTMLElement>('.row[aria-selected="true"] .cell') ?? [])];
+      const at = Math.max(0, columns.findIndex((column) => column.key === picked.current));
+      e.preventDefault();
+      if (values?.length && cells[at]) props.onEdit(values, columns[at].key, cells[at]);
     }
   };
 
@@ -197,6 +211,9 @@ export function Grid(props: Props) {
         isSelected={select ? !!values && props.selected?.has(values[0] as string) === true : null}
         onCurrent={props.onCurrent}
         onSelect={props.onSelect}
+        picked={picked}
+        change={props.changes?.get(values?.[0] as string)}
+        onEdit={props.onEdit}
       />,
     );
   }
@@ -276,13 +293,17 @@ const GridRow = memo(function GridRow(props: {
   isSelected: boolean | null;
   onCurrent: Props["onCurrent"];
   onSelect: Props["onSelect"];
+  change: Change | undefined;
+  picked: React.RefObject<string | null>;
+  onEdit: Props["onEdit"];
 }) {
-  const { index, values, columns } = props;
+  const { index, values, columns, change, onEdit } = props;
   useContext(LanguageContext);
   return (
     <div
-      className="row"
+      className={change?.action === "delete" ? "row gone" : "row"}
       role="row"
+      title={change?.action === "delete" ? t.badgeDeleted : undefined}
       aria-rowindex={index + 2}
       aria-selected={props.isCurrent}
       style={{ gridTemplateColumns: props.template, transform: `translateY(${props.y}px)` }}
@@ -301,12 +322,16 @@ const GridRow = memo(function GridRow(props: {
         </label>
       )}
       {columns.map((column) => {
-        const cell = values?.[column.index];
+        const isChanged = change && Object.hasOwn(change.set, column.key);
+        const cell = isChanged ? toCell(column, change.set[column.key]) : values?.[column.index];
         return (
           <div
             key={column.key}
             role="gridcell"
-            className={values && isNumeric(column.kind, cell ?? null) ? "cell right-aligned" : "cell"}
+            className={`cell${values && isNumeric(column.kind, cell ?? null) ? " right-aligned" : ""}${isChanged ? " changed" : ""}`}
+            title={isChanged ? t.badgeChanged : undefined}
+            onClick={() => void (props.picked.current = column.key)}
+            onDoubleClick={onEdit && ((e) => values?.length && onEdit(values, column.key, e.currentTarget))}
           >
             {values ? values.length > 0 && <CellView kind={column.kind} cell={cell ?? null} utc={props.utc} /> : <span className="wait" />}
           </div>

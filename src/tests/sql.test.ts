@@ -2,11 +2,13 @@ import { expect, test } from "vitest";
 import type { Entity, Kind } from "../api";
 import { quoteName, toSql } from "../sql";
 
-const column = (name: string, kind: Kind) => ({ name, kind, id: name === "id" });
+const column = (name: string, kind: Kind) => ({ name, kind, id: name === "id", editable: true });
 const entity: Entity = {
   name: "Order",
   original: "Order",
   empty: false,
+  locked: null,
+  fixed: false,
   columns: [column("id", "number"), column("name", "text"), column("paid", "bool"), column("at", "date")],
 };
 const all = entity.columns.map((c) => c.name);

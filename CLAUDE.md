@@ -1,6 +1,6 @@
 # ObjectBox Browser
 
-Desktop app (Tauri 2) to view and query ObjectBox `data.mdb` files. Read-only by design: no feature may write to a user's database. The design and the file format are in `docs/superpowers/specs/2026-12-24-objectbox-browser-design.md`.
+Desktop app (Tauri 2) to view, query and edit ObjectBox `data.mdb` files. Read-only unless edit mode is on, which a double-click on a cell starts: only `obx-writer` may write to a user's database, and only from `apply_changes`. `restore_backup` is the one other request that replaces a user's file. The design and the file format are in `docs/superpowers/specs/2026-12-24-objectbox-browser-design.md`, the design of editing in `2026-12-24-edit-records-design.md` next to it.
 
 ## Commands
 
@@ -12,6 +12,12 @@ pnpm build                         # type check and bundle the interface
 cargo test                         # all Rust tests
 cargo test -p obx-app scans_folders  # one test
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
+```
+
+Writing needs the official ObjectBox library, which is not part of this project. Tests that write are skipped unless `OBX_LIBRARY` names a `libobjectbox` of version 4 or 5. Run them after every change to `obx-writer`, `edit.rs` or `backup.rs`:
+
+```bash
+OBX_LIBRARY=/usr/local/lib/libobjectbox.dylib cargo test -p obx-writer -p obx-app
 ```
 
 CI runs all of these on macOS, Windows and Linux.
@@ -30,12 +36,15 @@ pnpm tauri build --no-bundle --features automation
 python3 tools/app_check.py target/release/objectbox-browser fixtures/shop.mdb tools/app_check_small.json
 ```
 
+With `OBX_LIBRARY` set, it also edits a copy of the file and closes the window with unsaved changes.
+
 `tools/make_large.py` makes a file of several hundred MB for `app_check_large.json`.
 
 ## Structure
 
 - `crates/obx-reader`: LMDB pages and FlatBuffers records. Every offset is checked, because files can be damaged.
 - `crates/obx-sql`: entities as SQLite virtual tables, lookup indexes for joins, and the guard that allows only reading statements.
+- `crates/obx-writer`: loads the ObjectBox library at run time and writes records with it. The only crate that writes to a database.
 - `crates/obx-app`: everything else that is not drawing: sessions, private copies of files, histories, folder scan, export. One entry point, `App::call`, takes a JSON request; the requests are the enum `Request` in `lib.rs`. It knows nothing about Tauri.
 - `src-tauri`: window, menu bar and a few system functions. Keep logic out of it.
 - `src`: React interface. `api.ts` has the types of the requests, `platform.ts` everything that needs the window system.
@@ -46,10 +55,16 @@ A new request needs: a variant in `Request`, its arm in `App::call`, a test in `
 
 - **IDs and integers** can exceed what JavaScript represents exactly. They cross to the interface as `{"num": "…"}` or as text. Do not use `Number()` on them.
 - **The ID property** is not always called `id`. Use `Property::is_id` or `rowid`.
+- **The library does not check records.** It stores damaged bytes and wrong IDs without an error. Read every record back with `obx-reader` before it is written.
+- **`lock.mdb`:** closing it in our process releases the locks that the library holds on it. Look for other users of a file only before the library opens it.
+- **Loading a file again** with pending changes hides conflicts, because the new state becomes the one to compare with. `refresh` therefore gets the changes and names those to records that differ.
+- **Requests run in parallel,** so answers can arrive in another order. Keep an ID and its values in one state, or a button may act on another record than the one shown.
+- **Positions of entities and columns** can differ after a file is loaded again. Pending changes therefore use names, see `src/edits.ts`.
 - **Record keys** have two forms, for IDs below and from 2^32 on. `fixtures/` covers both.
 - **The grid** draws only visible rows and scrolls them itself. An element as high as all rows makes WebKit use over 1 GB of memory.
 - **Slow work** takes a job name and must stay cancellable. Events of a job can arrive late, so `call()` drops those after the answer. The answer must therefore contain the complete result.
 - **Versions:** the minor versions of the Tauri packages in `package.json` and `Cargo.lock` must match, and `react` must equal `react-dom`. `tauri-plugin-dialog` and `tauri-plugin-fs` are held back because later versions need Rust 1.94.
+- **Licenses:** after a change of dependencies, run `python3 tools/make_licenses.py` and commit `THIRD_PARTY_LICENSES.txt`. CI fails if it is old. `tauri.macos.conf.json` removes `licenseFile`, so that the macOS installer opens without a license window.
 - **Icons** in `src-tauri/icons` come from `assets/logo/icons`. Do not run `tauri icon`, it would overwrite them.
 - **Windows paths:** `fs::canonicalize` adds the prefix `\\?\`. Use the path that the app returns.
 

@@ -1121,6 +1121,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5905ec755cc8386d7928353e4d356d2be3e89e81e5ca01fe630a1ca4d08dc175"
 
 [[package]]
+name = "flatbuffers"
+version = "25.12.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "35f6839d7b3b98adde531effaf34f0c2badc6f4735d26fe74709d8e513a96ef3"
+dependencies = [
+ "bitflags 2.13.2",
+ "rustc_version",
+]
+
+[[package]]
 name = "flate2"
 version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2201,7 +2211,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e9ec52138abedcc58dc17a7c6c0c00a2bdb4f3427c7f63fa97fd0d859155caf"
 dependencies = [
  "gtk-sys",
- "libloading",
+ "libloading 0.7.4",
  "once_cell",
 ]
 
@@ -2228,6 +2238,16 @@ checksum = "b67380fd3b2fbe7527a606e18729d21c6f3951633d0500574c4dc22d2d638b9f"
 dependencies = [
  "cfg-if",
  "winapi",
+]
+
+[[package]]
+name = "libloading"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
+dependencies = [
+ "cfg-if",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -2680,8 +2700,10 @@ dependencies = [
 
 [[package]]
 name = "objectbox-browser"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
+ "objc2",
+ "objc2-app-kit",
  "obx-app",
  "serde_json",
  "sys-locale",
@@ -2695,10 +2717,11 @@ dependencies = [
 
 [[package]]
 name = "obx-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.22.1",
  "obx-sql",
+ "obx-writer",
  "reflink-copy",
  "serde",
  "serde_json",
@@ -2710,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "obx-reader"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "memmap2",
  "serde",
@@ -2721,10 +2744,23 @@ dependencies = [
 
 [[package]]
 name = "obx-sql"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "obx-reader",
  "rusqlite",
+ "tempfile",
+ "thiserror 2.0.24",
+]
+
+[[package]]
+name = "obx-writer"
+version = "0.1.1"
+dependencies = [
+ "flatbuffers",
+ "libc",
+ "libloading 0.9.1",
+ "obx-reader",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.24",
 ]

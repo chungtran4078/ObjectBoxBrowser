@@ -1,5 +1,6 @@
 {
   "entity": "Invoice",
+  "edit": ["Customer", "name"],
   "queries": [
     ["SQL: join", "SELECT c.name, count(*) AS n FROM Customer c JOIN Invoice i ON i.customerUuid = c.uuid GROUP BY c.name"]
   ]

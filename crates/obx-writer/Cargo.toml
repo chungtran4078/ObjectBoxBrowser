@@ -1,0 +1,20 @@
+[package]
+name = "obx-writer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+obx-reader = { path = "../obx-reader" }
+flatbuffers = "25"
+libloading = "0.9"
+thiserror = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+serde_json = "1.0.157"
+tempfile = "3"

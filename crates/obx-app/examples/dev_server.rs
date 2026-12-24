@@ -1,5 +1,5 @@
 //! Serves the app logic over HTTP, so that the interface can be developed in a browser:
-//! `cargo run --release --example dev_server -- <data dir>` next to `pnpm dev`.
+//! `cargo run --release --example dev_server -- <data dir> [port]` next to `pnpm dev`.
 //! Listens on this computer only.
 use obx_app::App;
 use serde_json::{Value, json};
@@ -31,10 +31,12 @@ impl Read for Lines {
 }
 
 fn main() {
-    let dir = PathBuf::from(std::env::args().nth(1).expect("usage: dev_server <data dir>"));
+    let dir = PathBuf::from(std::env::args().nth(1).expect("usage: dev_server <data dir> [port]"));
     let app = Arc::new(App::new(&dir.join("data"), &dir.join("cache")).expect("start"));
-    let server = Server::http("127.0.0.1:1421").expect("port 1421");
-    println!("listening on http://127.0.0.1:1421");
+    let port = std::env::args().nth(2).unwrap_or_else(|| "1421".to_owned());
+    let address = format!("127.0.0.1:{port}");
+    let server = Server::http(&address).expect("the port is free");
+    println!("listening on http://{address}");
     let _ = std::io::stdout().flush();
     for mut request in server.incoming_requests() {
         // The page proxies its requests, so anything with another origin is not ours.

@@ -8,6 +8,9 @@ use tauri::{App, AppHandle, Emitter, Wry};
 
 pub fn attach(app: &App) {
     app.on_menu_event(|app, event| {
+        if event.id() == "quit" {
+            return crate::ask_to_quit(app);
+        }
         let _ = app.emit("menu", event.id().as_ref());
     });
 }
@@ -64,6 +67,8 @@ fn build(
         menu.build()
     };
     let settings = item("settings", Some(","))?;
+    // Not the entry of the system, which would end the app without asking about changes.
+    let quit = item("quit", Some("Q"))?;
     let history = if cfg!(target_os = "macos") { "Y" } else { "H" };
     let view = SubmenuBuilder::new(app, text("view"))
         .item(&item("palette", Some("K"))?)
@@ -88,7 +93,7 @@ fn build(
             .hide_others_with_text(text("hide_others"))
             .show_all_with_text(text("show_all"))
             .separator()
-            .quit_with_text(text("quit"))
+            .item(&quit)
             .build()?;
         let window = SubmenuBuilder::new(app, text("window"))
             .minimize_with_text(text("minimize"))
@@ -101,8 +106,7 @@ fn build(
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let file =
-            file.separator().item(&settings).separator().quit_with_text(text("quit")).build()?;
+        let file = file.separator().item(&settings).separator().item(&quit).build()?;
         let help = help.separator().item(&about).build()?;
         MenuBuilder::new(app).items(&[&file, &edit, &view, &help]).build()
     }

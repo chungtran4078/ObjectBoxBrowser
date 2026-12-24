@@ -5,6 +5,10 @@ use crate::{Error, Result};
 
 const FLAG_ID: u32 = 1;
 const FLAG_UNSIGNED: u32 = 8192;
+const FLAG_ID_ASSIGNABLE: u32 = 128;
+const FLAG_ID_COMPANION: u32 = 16384;
+const FLAG_REPLACE: u32 = 32768;
+const FLAG_ENTITY_SYNC: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PropertyType {
@@ -68,13 +72,15 @@ impl PropertyType {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Property {
     pub name: String,
     pub kind: PropertyType,
     pub flags: u32,
     /// Offset of the field in the FlatBuffers vtable of a record.
     pub slot: usize,
+    /// ID of the entity that a relation points to.
+    pub target: Option<u32>,
 }
 
 impl Property {
@@ -85,13 +91,36 @@ impl Property {
     pub fn is_unsigned(&self) -> bool {
         self.flags & FLAG_UNSIGNED != 0
     }
+
+    /// New records may bring their own ID.
+    pub fn is_assignable(&self) -> bool {
+        self.flags & FLAG_ID_ASSIGNABLE != 0
+    }
+
+    /// Saving a value that exists already deletes the other record.
+    pub fn replaces(&self) -> bool {
+        self.flags & FLAG_REPLACE != 0
+    }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entity {
     pub id: u32,
     pub name: String,
+    pub flags: u32,
     pub properties: Vec<Property>,
+}
+
+impl Entity {
+    /// Changes are sent to other devices by ObjectBox Sync.
+    pub fn is_synced(&self) -> bool {
+        self.flags & FLAG_ENTITY_SYNC != 0
+    }
+
+    /// IDs contain a time that is also stored in another property.
+    pub fn is_time_series(&self) -> bool {
+        self.properties.iter().any(|property| property.flags & FLAG_ID_COMPANION != 0)
+    }
 }
 
 /// Vtable offset of the n-th field of a FlatBuffers table.
@@ -123,6 +152,7 @@ fn entity(table: Table) -> Result<Entity> {
         // Entity IDs share 32 bits with a 3-bit key prefix and a 2-bit width tag.
         id: id.filter(|id| (1..1 << 24).contains(id)).ok_or(Error::Corrupt("entity ID"))?,
         name: text(&table, slot(3))?,
+        flags: table.scalar(slot(11))?.map_or(0, u32::from_le_bytes),
         properties: table.tables(slot(4))?.into_iter().map(property).collect::<Result<_>>()?,
     })
 }
@@ -134,6 +164,7 @@ fn property(table: Table) -> Result<Property> {
         kind: PropertyType::from_code(table.scalar(slot(7))?.map_or(0, u16::from_le_bytes)),
         slot: position.ok_or(Error::Corrupt("property position"))? as usize,
         flags: table.scalar(slot(9))?.map_or(0, u32::from_le_bytes),
+        target: table.scalar(slot(3))?.map(u32::from_le_bytes),
     })
 }
 

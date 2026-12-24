@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { About } from "./About";
 import { call, type FileEntry, type Folder, type Opened, type QueryEntry } from "./api";
+import { BackupsDialog } from "./Backups";
 import type { Layout } from "./DataView";
+import { toRequest } from "./edits";
 import { DEFAULTS, type ExportChoices, ExportDialog, type ExportSource } from "./ExportDialog";
 import { Flag } from "./Flag";
 import { displayName } from "./format";
 import { CODES, isLanguage, LANGUAGES, type Language, LanguageContext, setLanguage, t } from "./i18n";
 import { translateError } from "./i18n/errors";
+import { LibraryDialog } from "./Library";
 import { Palette, type Target } from "./Palette";
 import {
   chooseFile,
@@ -16,6 +19,8 @@ import {
   onFileDrop,
   onMenu,
   openRepository,
+  onQuit,
+  quit,
   setTitle,
   systemLanguage,
   updateMenu,
@@ -23,7 +28,7 @@ import {
 import { Settings, settingsPlace } from "./Settings";
 import { type Scan, scanFolder, Start } from "./Start";
 import { isTheme, setTheme, type Theme, THEMES } from "./theme";
-import { Button, report, toast, Toaster, useLatest } from "./ui";
+import { Button, Confirm, report, toast, Toaster, useLatest } from "./ui";
 import { Workspace, type WorkspaceActions } from "./Workspace";
 
 const NAME = "ObjectBox Browser";
@@ -56,7 +61,9 @@ export function App() {
   const [language, setShownLanguage] = useState<Language>("en");
   const [theme, setShownTheme] = useState<Theme>("system");
   const [settingsAt, setSettingsAt] = useState<HTMLElement | null>(null);
-  const [dialog, setDialog] = useState<"about" | { targets: Target[] } | { source: ExportSource } | null>(null);
+  const [dialog, setDialog] = useState<
+    "about" | "library" | "backups" | { targets: Target[] } | { source: ExportSource } | { discard: () => void } | null
+  >(null);
   const [ready, setReady] = useState(false);
   const exportSource = useRef<(() => ExportSource | null) | null>(null);
   const workspace = useRef<WorkspaceActions | null>(null);
@@ -66,7 +73,13 @@ export function App() {
     call<Folder[]>({ cmd: "folders" }).then(setFolders, report);
   };
 
-  const open = useLatest(async (path: string) => {
+  /** Runs something that closes the file, after asking if changes would be lost. */
+  const guarded = (run: () => void) => {
+    if (workspace.current?.pending().length) setDialog({ discard: run });
+    else run();
+  };
+  const open = useLatest((path: string) => guarded(() => void openNow.current(path)));
+  const openNow = useLatest(async (path: string) => {
     if (opening) return;
     setOpening(path);
     try {
@@ -95,31 +108,37 @@ export function App() {
     if (!file || opening) return;
     setOpening(file.path);
     try {
-      const next = await call<Opened>({ cmd: "refresh", session: file.session });
+      const sent = workspace.current?.pending() ?? [];
+      const changes = toRequest(sent, file);
+      const next = await call<Opened & { outdated: string[] }>({ cmd: "refresh", session: file.session, changes });
       if (shown.current?.session !== file.session) {
         // The user left the file in the meantime.
         return void call({ cmd: "close", session: next.session }).catch(() => {});
       }
       setFile(next);
-      toast(next.version === file.version ? t.nothingChanged : t.reloaded);
+      workspace.current?.compared(sent, next.outdated);
+      if (next.outdated.length) report({ message: t.outdatedChanges(next.outdated.length) });
+      else toast(next.version === file.version ? t.nothingChanged : t.reloaded);
     } catch (error) {
       report(error);
     } finally {
       setOpening(null);
     }
   };
-  const startScan = async (path: string) => {
+  const startScan = (path: string) => {
     if (scan) return toast(t.otherScan);
-    setStartTab("folders");
-    if (file) await leave();
-    await scanFolder(path, setScan);
-    reload();
+    guarded(async () => {
+      setStartTab("folders");
+      if (file) await leave();
+      await scanFolder(path, setScan);
+      reload();
+    });
   };
   const openAny = useLatest(async (path: string) => {
     try {
       const found = await call<{ file?: string; folder?: string }>({ cmd: "resolve", path });
-      if (found.file) await open.current(found.file);
-      else if (found.folder) await startScan(found.folder);
+      if (found.file) open.current(found.file);
+      else if (found.folder) startScan(found.folder);
     } catch (error) {
       report(error);
     }
@@ -201,7 +220,7 @@ export function App() {
             text: displayName(f),
             hint: t.file,
             more: f.path,
-            run: () => void open.current(f.path),
+            run: () => open.current(f.path),
           })),
         ...(file
           ? [
@@ -210,11 +229,14 @@ export function App() {
               action("plus", t.newSqlTab, "new_sql"),
               action("clock", t.queryHistory, "history"),
               action("refresh", t.reloadFile, "reload"),
+              action("pencil", t.editHint, "edit_records"),
             ]
           : []),
         action("box", t.openFile, "open"),
         action("folder", t.scanFolder, "scan"),
         action("gear", t.settings, "settings"),
+        action("clock", t.backups, "backups"),
+        action("gear", t.library, "library"),
         action("info", t.about, "about"),
         ...THEMES.filter((id) => id !== theme).map((id): Target => ({
           icon: "gear",
@@ -236,6 +258,11 @@ export function App() {
   };
 
   const last = useRef({ id: "", at: 0 });
+  const askToQuit = useLatest(() => {
+    const leave = !workspace.current?.pending().length;
+    void quit(leave).catch(report);
+    if (!leave) setDialog({ discard: () => void quit(true).catch(report) });
+  });
   const act = useLatest((id: string) => {
     // A shortcut can arrive twice, from the menu and from the page.
     const now = performance.now();
@@ -266,8 +293,13 @@ export function App() {
         return void refresh();
       case "new_sql":
         return workspace.current?.newTab();
+      case "edit_records":
+        return workspace.current?.toggleEditing();
+      case "library":
+      case "backups":
+        return setDialog(id);
       case "close":
-        return workspace.current?.closeTab() ? undefined : void leave();
+        return workspace.current?.closeTab() ? undefined : guarded(() => void leave());
       case "open":
         return void chooseFile().then((path) => void (path && open.current(path)), report);
       case "scan":
@@ -301,6 +333,7 @@ export function App() {
       .then((path) => void (path && openAny.current(path)), report);
     const stops = [
       onMenu((id) => act.current(id)),
+      onQuit(() => askToQuit.current()),
       onFileDrop(setDropping, (path) => {
         setDropping(false);
         void openAny.current(path);
@@ -340,7 +373,7 @@ export function App() {
           file={file}
           reloading={!!opening}
           onReload={() => void refresh()}
-          onLeave={() => void leave()}
+          onLeave={() => guarded(() => void leave())}
           onPalette={() => void openPalette()}
           onExport={startExport}
           exportSource={exportSource}
@@ -350,6 +383,8 @@ export function App() {
           utc={utc}
           onUtc={changeUtc}
           onSettings={setSettingsAt}
+          onOpen={(path) => open.current(path)}
+          onApplied={setFile}
         />
       ) : (
         <Start
@@ -360,8 +395,8 @@ export function App() {
           onTab={setStartTab}
           opening={opening}
           dropping={dropping}
-          onOpen={(path) => void open.current(path)}
-          onScan={(path) => void startScan(path)}
+          onOpen={(path) => open.current(path)}
+          onScan={startScan}
           onChanged={reload}
           onSettings={setSettingsAt}
         />
@@ -373,11 +408,40 @@ export function App() {
           theme={theme}
           onTheme={changeTheme}
           onLanguage={changeLanguage}
-          onAbout={() => {
+          onShow={(what) => {
             setSettingsAt(null);
-            setDialog("about");
+            setDialog(what);
           }}
           onClose={() => setSettingsAt(null)}
+        />
+      )}
+      {dialog === "library" && <LibraryDialog onClose={() => setDialog(null)} />}
+      {dialog === "backups" && (
+        <BackupsDialog
+          onOpen={(path) => {
+            setDialog(null);
+            open.current(path);
+          }}
+          onRestored={(path) => {
+            reload();
+            if (path === file?.path) void refresh();
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog && typeof dialog === "object" && "discard" in dialog && (
+        <Confirm
+          title={t.discardQuestion(workspace.current?.pending().length ?? 0)}
+          text={t.discardHint}
+          action={t.discard}
+          back={t.keepEditing}
+          onClose={() => setDialog(null)}
+          onConfirm={() => {
+            setDialog(null);
+            // Opening the same file again would keep them.
+            workspace.current?.discard();
+            dialog.discard();
+          }}
         />
       )}
       {dialog === "about" && <About version={version} onClose={() => setDialog(null)} />}

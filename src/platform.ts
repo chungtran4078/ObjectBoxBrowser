@@ -34,6 +34,34 @@ export async function chooseTarget(name: string): Promise<string | null> {
   return save({ defaultPath: name, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
 }
 
+export async function chooseLibrary(): Promise<string | null> {
+  if (!inApp) return ask("Path of libobjectbox");
+  return open({
+    title: t.library,
+    filters: [
+      { name: t.library, extensions: ["dylib", "so", "dll"] },
+      { name: t.allFiles, extensions: ["*"] },
+    ],
+  });
+}
+
+/** Where ObjectBox offers its library. */
+export async function openLibraryPage() {
+  if (inApp) await invoke("open_library_page");
+  else window.open("https://github.com/objectbox/objectbox-c/releases");
+}
+
+/** Runs when the user closes the window or quits. The app waits for `quit` as the answer. */
+export function onQuit(run: () => void): () => void {
+  if (!inApp) return () => {};
+  const stop = listen("quit", run);
+  return () => void stop.then((f) => f());
+}
+/** Lets the system ask first when the user quits in the Dock or logs out of macOS. */
+export const setUnsaved = async (unsaved: boolean) => void (inApp && (await invoke("set_unsaved", { unsaved })));
+/** `now` is false if the user has to decide first. */
+export const quit = async (now: boolean) => void (inApp && (await invoke("quit", { now })));
+
 export async function copyText(text: string) {
   if (inApp) await invoke("copy_text", { text });
   else await navigator.clipboard.writeText(text);
@@ -46,6 +74,12 @@ export const reveal = async (path: string) => void (inApp && (await invoke("reve
 export async function openRepository() {
   if (inApp) await invoke("open_repository");
   else window.open("https://github.com/chungtran4078/ObjectBoxBrowser");
+}
+
+/** The licenses of the libraries, a file that comes with the app. */
+export async function openLicenses() {
+  if (inApp) await invoke("open_licenses");
+  else window.open("https://github.com/chungtran4078/ObjectBoxBrowser/blob/main/THIRD_PARTY_LICENSES.txt");
 }
 
 /** A file given on the command line. */

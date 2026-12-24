@@ -25,7 +25,7 @@ Measured on an Apple M4 Pro with a file of about 700 MB:
 
 ### Out of scope for v1
 
-- Editing data. The app never writes to a database.
+- Editing data. Added in v0.1.1, see [Edit Records](2026-12-24-edit-records-design.md).
 - GraphQL, Tree, Users, Status and other Admin features.
 - Pulling files from devices, emulators or simulators (planned for v2, see section 12).
 - Decoding FlexBuffers properties (shown as hex) and navigating relations. To-one relation values are shown as plain IDs.
@@ -44,7 +44,7 @@ A throwaway prototype validated the approach. Its code is not reused as is.
 
 ```
  source data.mdb
-       | clone or copy (never opened for writing)
+       | clone or copy (the source is written only in edit mode)
  snapshot file --mmap--> obx-reader --> obx-sql (SQLite virtual tables)
                                               |
                                      session (worker threads)
