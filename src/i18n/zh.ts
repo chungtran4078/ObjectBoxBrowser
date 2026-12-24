@@ -313,8 +313,19 @@ export const zh: Texts = {
   openDatabase: "打开 ObjectBox 数据库",
   database: "ObjectBox 数据库",
 
+  // New versions of the app
+  checkUpdates: "检查更新",
+  checkDaily: "每天检查一次更新",
+  checkDailyHint: "向 GitHub 查询最新版本。不会发送与您的文件有关的任何信息。",
+  checkingUpdates: "正在检查更新",
+  newVersion: (version) => `有新版本 ${version}`,
+  upToDate: (version) => `版本 ${version} 已是最新。`,
+  updatesFailed: "无法检查更新。请稍后重试。",
+  skipVersion: "不再显示此版本",
+
   menu: {
     about: "关于 ObjectBox Browser",
+    updates: "检查更新…",
     file: "文件",
     open: "打开…",
     scan: "扫描文件夹…",

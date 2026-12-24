@@ -314,8 +314,19 @@ export const vi: Texts = {
   openDatabase: "Mở database ObjectBox",
   database: "Database ObjectBox",
 
+  // New versions of the app
+  checkUpdates: "Kiểm tra cập nhật",
+  checkDaily: "Kiểm tra cập nhật mỗi ngày một lần",
+  checkDailyHint: "Hỏi GitHub về phiên bản mới nhất. Không gửi thông tin gì về file của bạn.",
+  checkingUpdates: "Đang kiểm tra cập nhật",
+  newVersion: (version) => `Có bản ${version}`,
+  upToDate: (version) => `Phiên bản ${version} là mới nhất.`,
+  updatesFailed: "Không kiểm tra được cập nhật. Hãy thử lại sau.",
+  skipVersion: "Không hiện lại phiên bản này",
+
   menu: {
     about: "Giới thiệu ObjectBox Browser",
+    updates: "Kiểm tra cập nhật…",
     file: "File",
     open: "Mở…",
     scan: "Quét thư mục…",

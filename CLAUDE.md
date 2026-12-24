@@ -84,8 +84,8 @@ The interface is in English, Vietnamese, Chinese, Russian and Japanese.
 - Code, comments, commit messages and documents are in English, with plain words. Comments explain why, not what.
 - Commits: `feat:`, `fix:`, `docs:`, … The author is Chung Tran <chungtran4078@gmail.com>, alone. Do not add `Co-Authored-By` or other mentions of Claude.
 - `data_test/` holds private data. Never commit it, change it, or copy names or values from it into code, tests or documents. Use `fixtures/`, made by `tools/make_fixtures.py`.
-- The app makes no network requests.
+- The app makes no network requests, except the one in `src/updates.ts` that asks GitHub for the newest version. The CSP in `tauri.conf.json` allows no other address. Do not add more.
 
 ## Release
 
-Set `version` in `Cargo.toml`, then push a tag with the same version, such as `v0.1.0`. `.github/workflows/release.yml` builds the installers and attaches them to a draft release, which is published by hand on GitHub.
+Set `version` in `Cargo.toml`, then push a tag with the same version, such as `v0.1.0`. `.github/workflows/release.yml` builds the installers and attaches them to a draft release, which is published by hand on GitHub. Publishing it is what makes installed apps tell their users about the version. Tags must have the form `v1.2.3`, or the apps ignore them.

@@ -331,8 +331,19 @@ export const ru: Texts = {
   openDatabase: "Открыть базу данных ObjectBox",
   database: "База данных ObjectBox",
 
+  // New versions of the app
+  checkUpdates: "Проверить обновления",
+  checkDaily: "Проверять обновления раз в день",
+  checkDailyHint: "Запрашивает у GitHub номер последней версии. Сведения о ваших файлах не отправляются.",
+  checkingUpdates: "Проверка обновлений",
+  newVersion: (version) => `Доступна версия ${version}`,
+  upToDate: (version) => `Версия ${version} — последняя.`,
+  updatesFailed: "Не удалось проверить обновления. Повторите попытку позже.",
+  skipVersion: "Больше не показывать эту версию",
+
   menu: {
     about: "О программе ObjectBox Browser",
+    updates: "Проверить обновления…",
     file: "Файл",
     open: "Открыть…",
     scan: "Сканировать папку…",

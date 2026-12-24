@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import logo from "../assets/logo/app-icon.svg";
 import { call, cancel, type FileEntry, type Folder, type FoundFile, newJob } from "./api";
 import { bytes, displayName, when } from "./format";
@@ -45,6 +45,8 @@ export function Start(props: {
   onOpen: (path: string) => void;
   onScan: (path: string) => void;
   onChanged: () => void;
+  /** Tells about a new version, next to the settings. */
+  newVersion: ReactNode;
   onSettings: (at: HTMLElement) => void;
 }) {
   const [find, setFind] = useState("");
@@ -85,6 +87,7 @@ export function Start(props: {
   return (
     <div className="start">
       <div className="corner">
+        {props.newVersion}
         <SettingsButton onClick={props.onSettings} />
       </div>
       <div className="middle">

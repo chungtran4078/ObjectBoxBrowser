@@ -40,6 +40,7 @@ fn build(
         MenuItem::with_id(app, id, text(id), true, key.map(|key| format!("CmdOrCtrl+{key}")))
     };
     let about = item("about", None)?;
+    let updates = item("updates", None)?;
     let file = SubmenuBuilder::new(app, text("file"))
         .item(&item("open", Some("O"))?)
         .item(&item("scan", None)?)
@@ -84,6 +85,7 @@ fn build(
         // The first menu carries the name of the app.
         let main = SubmenuBuilder::new(app, "ObjectBox Browser")
             .item(&about)
+            .item(&updates)
             .separator()
             .item(&settings)
             .separator()
@@ -107,7 +109,7 @@ fn build(
     #[cfg(not(target_os = "macos"))]
     {
         let file = file.separator().item(&settings).separator().item(&quit).build()?;
-        let help = help.separator().item(&about).build()?;
+        let help = help.separator().item(&updates).item(&about).build()?;
         MenuBuilder::new(app).items(&[&file, &edit, &view, &help]).build()
     }
 }

@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { call, cancel, failure, newJob, type Opened, type QueryEntry, type Updated } from "./api";
 import { DataView, type Layout, type View } from "./DataView";
 import { addUpdates, type Edits, markOutdated, MAX_CHANGES, tally } from "./edits";
@@ -73,6 +73,8 @@ export function Workspace(props: {
   onLayout: (entity: string, layout: Layout) => void;
   utc: boolean;
   onUtc: () => void;
+  /** Tells about a new version, next to the settings. */
+  newVersion: ReactNode;
   onSettings: (at: HTMLElement) => void;
   onOpen: (path: string) => void;
   /** The file was changed and opened again. */
@@ -341,6 +343,7 @@ export function Workspace(props: {
         >
           {t.history}
         </Button>
+        {props.newVersion}
         <SettingsButton onClick={props.onSettings} />
       </header>
       <div className="work">

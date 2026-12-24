@@ -61,6 +61,12 @@ fn open_repository(app: AppHandle) -> Result<(), Error> {
 }
 
 #[tauri::command]
+fn open_releases(app: AppHandle) -> Result<(), Error> {
+    let page = format!("{REPOSITORY}/releases/latest");
+    app.opener().open_url(page, None::<&str>).map_err(failed)
+}
+
+#[tauri::command]
 fn open_library_page(app: AppHandle) -> Result<(), Error> {
     let page = "https://github.com/objectbox/objectbox-c/releases";
     app.opener().open_url(page, None::<&str>).map_err(failed)
@@ -156,6 +162,7 @@ fn main() {
             copy_text,
             reveal,
             open_repository,
+            open_releases,
             open_library_page,
             open_licenses,
             quit,

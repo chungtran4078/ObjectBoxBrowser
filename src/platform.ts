@@ -76,6 +76,12 @@ export async function openRepository() {
   else window.open("https://github.com/chungtran4078/ObjectBoxBrowser");
 }
 
+/** The page with the installers of the newest version. */
+export async function openReleases() {
+  if (inApp) await invoke("open_releases");
+  else window.open("https://github.com/chungtran4078/ObjectBoxBrowser/releases/latest");
+}
+
 /** The licenses of the libraries, a file that comes with the app. */
 export async function openLicenses() {
   if (inApp) await invoke("open_licenses");

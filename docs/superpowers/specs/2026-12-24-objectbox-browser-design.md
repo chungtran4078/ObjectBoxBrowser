@@ -235,7 +235,7 @@ Both histories, scanned folders, export options and the per-entity layouts live 
 
 ## 9. Privacy
 
-The app makes no network requests and has no telemetry. File and query history stay on the machine, readable by the current user only. SQL text can contain customer data, so each history can be cleared from the menu, and recording can be switched off. Logs never contain record values.
+The app has no telemetry and makes one kind of network request: at start, at most once a day, it asks the GitHub API for the newest release. The request contains nothing about files or queries, and the settings can switch it off. The menu can also ask at any time. The app only links to the download page and installs nothing. File and query history stay on the machine, readable by the current user only. SQL text can contain customer data, so each history can be cleared from the menu, and recording can be switched off. Logs never contain record values.
 
 ## 10. Errors
 

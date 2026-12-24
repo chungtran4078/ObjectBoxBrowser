@@ -10,6 +10,7 @@ import { displayName } from "./format";
 import { CODES, isLanguage, LANGUAGES, type Language, LanguageContext, setLanguage, t } from "./i18n";
 import { translateError } from "./i18n/errors";
 import { LibraryDialog } from "./Library";
+import { useUpdates } from "./NewVersion";
 import { Palette, type Target } from "./Palette";
 import {
   chooseFile,
@@ -29,6 +30,7 @@ import { Settings, settingsPlace } from "./Settings";
 import { type Scan, scanFolder, Start } from "./Start";
 import { isTheme, setTheme, type Theme, THEMES } from "./theme";
 import { Button, Confirm, report, toast, Toaster, useLatest } from "./ui";
+import type { Updates } from "./updates";
 import { Workspace, type WorkspaceActions } from "./Workspace";
 
 const NAME = "ObjectBox Browser";
@@ -65,6 +67,7 @@ export function App() {
     "about" | "library" | "backups" | { targets: Target[] } | { source: ExportSource } | { discard: () => void } | null
   >(null);
   const [ready, setReady] = useState(false);
+  const updates = useUpdates(version);
   const exportSource = useRef<(() => ExportSource | null) | null>(null);
   const workspace = useRef<WorkspaceActions | null>(null);
 
@@ -237,6 +240,7 @@ export function App() {
         action("gear", t.settings, "settings"),
         action("clock", t.backups, "backups"),
         action("gear", t.library, "library"),
+        action("refresh", t.checkUpdates, "updates"),
         action("info", t.about, "about"),
         ...THEMES.filter((id) => id !== theme).map((id): Target => ({
           icon: "gear",
@@ -283,6 +287,8 @@ export function App() {
         return setSettingsAt(settingsAt ? null : settingsPlace());
       case "repository":
         return void openRepository().catch(report);
+      case "updates":
+        return void updates.check();
       case "palette":
         return void openPalette();
       case "history":
@@ -318,6 +324,7 @@ export function App() {
       setting<Record<string, Layout>>("layouts", setLayouts),
       setting<Partial<ExportChoices>>("export", (value) => setChoices({ ...DEFAULTS, ...value })),
       setting<boolean>("utc", setUtc),
+      call<Partial<Updates> | null>({ cmd: "setting", key: "updates" }).then(updates.load),
       setting<unknown>("theme", (value) => isTheme(value) && showTheme(value)),
       Promise.all([call<unknown>({ cmd: "setting", key: "language" }), systemLanguage()]).then(([chosen, system]) =>
         showLanguage(isLanguage(chosen) ? chosen : system),
@@ -382,6 +389,7 @@ export function App() {
           onLayout={changeLayout}
           utc={utc}
           onUtc={changeUtc}
+          newVersion={updates.chip}
           onSettings={setSettingsAt}
           onOpen={(path) => open.current(path)}
           onApplied={setFile}
@@ -398,6 +406,7 @@ export function App() {
           onOpen={(path) => open.current(path)}
           onScan={startScan}
           onChanged={reload}
+          newVersion={updates.chip}
           onSettings={setSettingsAt}
         />
       )}
@@ -408,6 +417,8 @@ export function App() {
           theme={theme}
           onTheme={changeTheme}
           onLanguage={changeLanguage}
+          updates={updates.on}
+          onUpdates={updates.setOn}
           onShow={(what) => {
             setSettingsAt(null);
             setDialog(what);

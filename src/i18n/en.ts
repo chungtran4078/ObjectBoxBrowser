@@ -334,9 +334,20 @@ export const en = {
   openDatabase: "Open ObjectBox database",
   database: "ObjectBox database",
 
+  // New versions of the app
+  checkUpdates: "Check for updates",
+  checkDaily: "Check for updates once a day",
+  checkDailyHint: "Asks GitHub for the newest version. Nothing about your files is sent.",
+  checkingUpdates: "Checking for updates",
+  newVersion: (version: string) => `Version ${version} available`,
+  upToDate: (version: string) => `Version ${version} is the newest.`,
+  updatesFailed: "Could not check for updates. Try again later.",
+  skipVersion: "Do not show this version again",
+
   /** The menu bar, by the names in src-tauri/src/menu.rs. */
   menu: {
     about: "About ObjectBox Browser",
+    updates: "Check for Updates…",
     file: "File",
     open: "Open…",
     scan: "Scan Folder…",

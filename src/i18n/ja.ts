@@ -314,8 +314,19 @@ export const ja: Texts = {
   openDatabase: "ObjectBox データベースを開く",
   database: "ObjectBox データベース",
 
+  // New versions of the app
+  checkUpdates: "更新を確認",
+  checkDaily: "1 日 1 回更新を確認する",
+  checkDailyHint: "GitHub に最新バージョンを問い合わせます。ファイルに関する情報は送信しません。",
+  checkingUpdates: "更新を確認しています",
+  newVersion: (version) => `新しいバージョン ${version}`,
+  upToDate: (version) => `バージョン ${version} は最新です。`,
+  updatesFailed: "更新を確認できませんでした。後でもう一度お試しください。",
+  skipVersion: "このバージョンを今後表示しない",
+
   menu: {
     about: "ObjectBox Browser について",
+    updates: "更新を確認…",
     file: "ファイル",
     open: "開く…",
     scan: "フォルダをスキャン…",

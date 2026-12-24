@@ -20,9 +20,10 @@ Open a `data.mdb` file, look at the data, and change it with a double-click. No 
 - **Folder scan:** finds every ObjectBox database below a folder.
 - **Export:** CSV and JSON, for all, filtered or selected rows and for query results.
 - **Languages:** English, Tiếng Việt, 简体中文, Русский and 日本語. Light and dark, or as the system.
+- **New versions:** a note next to the settings links to the download page. Nothing is downloaded or installed on its own.
 - **Large files:** made for hundreds of megabytes, see [performance](#performance).
 
-The app makes no network requests. Histories stay on your computer and can be cleared or switched off.
+The app makes one kind of network request: once a day, it asks GitHub for the number of the newest version. It sends nothing about your files, and you can switch this off in the settings. Histories stay on your computer and can be cleared or switched off.
 
 ## Install
 
@@ -48,7 +49,7 @@ Drop a file or a folder on the window, or pass it on the command line. Shortcuts
 | Delete | Delete the selected records, or the one clicked last. On macOS also the backspace key |
 | Right-click | Update this value with SQL, or delete the record |
 | Enter, Cmd Z | While editing: change the value clicked last, take back the last change |
-| Cmd , | Settings: language, light or dark, backups, ObjectBox library |
+| Cmd , | Settings: language, light or dark, check for updates, backups, ObjectBox library |
 
 Every entity is a table with the names of its properties. Dates are numbers in SQL: milliseconds since 1970, or nanoseconds for `DateNano`. Lists are JSON text.
 

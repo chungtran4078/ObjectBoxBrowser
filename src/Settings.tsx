@@ -21,6 +21,9 @@ export function Settings(props: {
   theme: Theme;
   onTheme: (theme: Theme) => void;
   onLanguage: (language: Language) => void;
+  /** Whether the app looks for a new version on its own. */
+  updates: boolean;
+  onUpdates: (on: boolean) => void;
   onShow: (dialog: "library" | "backups") => void;
   onClose: () => void;
 }) {
@@ -42,6 +45,10 @@ export function Settings(props: {
           onChange={props.onTheme}
         />
       </div>
+      <label title={t.checkDailyHint}>
+        <input type="checkbox" checked={props.updates} onChange={(e) => props.onUpdates(e.target.checked)} />
+        {t.checkDaily}
+      </label>
       <hr />
       <button type="button" onClick={() => props.onShow("backups")}>
         <Icon name="clock" />

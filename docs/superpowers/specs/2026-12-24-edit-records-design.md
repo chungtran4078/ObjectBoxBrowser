@@ -61,7 +61,7 @@ Not tested yet: a real app in the iOS Simulator, files from ObjectBox versions b
 
 ### 3.1 Where the library comes from
 
-**The app does not ship the library.** The prebuilt library is under the [ObjectBox Binary License](https://objectbox.io/0209-ob-binary-license/), not under an open source license. It does not clearly allow a third-party app to redistribute it. The app makes no network requests either, so it does not download it.
+**The app does not ship the library.** The prebuilt library is under the [ObjectBox Binary License](https://objectbox.io/0209-ob-binary-license/), not under an open source license. It does not clearly allow a third-party app to redistribute it. The app does not download it either.
 
 The user points the app to a library on their computer:
 
