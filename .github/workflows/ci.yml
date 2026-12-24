@@ -66,8 +66,9 @@ jobs:
           esac
           mkdir -p "$RUNNER_TEMP/objectbox" && cd "$RUNNER_TEMP/objectbox"
           curl -fsSL --retry 3 -O "https://github.com/objectbox/objectbox-c/releases/download/v5.3.2/$file"
-          echo "$sum  $file" | shasum -a 256 -c -
-          case "$file" in *.zip) unzip -q "$file" ;; *) tar -xzf "$file" ;; esac
+          # Not every system has the same commands for this.
+          python3 -c 'import hashlib, sys; sys.exit(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest() != sys.argv[2])' "$file" "$sum"
+          case "$file" in *.zip) python3 -m zipfile -e "$file" . ;; *) tar -xzf "$file" ;; esac
           path=$(find "$PWD" -name "$library" -type f | head -n 1)
           test -n "$path"
           if [ "$RUNNER_OS" = Windows ]; then path=$(cygpath -w "$path"); fi
@@ -85,6 +86,6 @@ jobs:
         if: failure()
         run: |
           touch check.log
-          reason=$(grep -E '^error|panicked|FAIL|Error' -A 6 check.log | tail -n 60 | cut -c1-300)
+          reason=$(grep -E '^error|panicked|FAIL|Error' -A 6 check.log | tail -n 60 | cut -c1-300 || true)
           reason=${reason//'%'/'%25'}
           echo "::error::${reason//$'\n'/'%0A'}"
