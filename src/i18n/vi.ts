@@ -318,7 +318,7 @@ export const vi: Texts = {
 
   // New versions of the app
   checkUpdates: "Kiểm tra cập nhật",
-  checkDaily: "Kiểm tra cập nhật mỗi ngày một lần",
+  checkDaily: "Tự động kiểm tra cập nhật",
   checkDailyHint: "Hỏi GitHub về phiên bản mới nhất. Không gửi thông tin gì về file của bạn.",
   checkingUpdates: "Đang kiểm tra cập nhật",
   newVersion: (version) => `Có bản ${version}`,

@@ -338,7 +338,7 @@ export const en = {
 
   // New versions of the app
   checkUpdates: "Check for updates",
-  checkDaily: "Check for updates once a day",
+  checkDaily: "Auto check update",
   checkDailyHint: "Asks GitHub for the newest version. Nothing about your files is sent.",
   checkingUpdates: "Checking for updates",
   newVersion: (version: string) => `Version ${version} available`,

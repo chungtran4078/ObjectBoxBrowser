@@ -317,7 +317,7 @@ export const zh: Texts = {
 
   // New versions of the app
   checkUpdates: "检查更新",
-  checkDaily: "每天检查一次更新",
+  checkDaily: "自动检查更新",
   checkDailyHint: "向 GitHub 查询最新版本。不会发送与您的文件有关的任何信息。",
   checkingUpdates: "正在检查更新",
   newVersion: (version) => `有新版本 ${version}`,

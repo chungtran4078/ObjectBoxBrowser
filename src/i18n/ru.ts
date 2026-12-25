@@ -335,7 +335,7 @@ export const ru: Texts = {
 
   // New versions of the app
   checkUpdates: "Проверить обновления",
-  checkDaily: "Проверять обновления раз в день",
+  checkDaily: "Проверять обновления автоматически",
   checkDailyHint: "Запрашивает у GitHub номер последней версии. Сведения о ваших файлах не отправляются.",
   checkingUpdates: "Проверка обновлений",
   newVersion: (version) => `Доступна версия ${version}`,

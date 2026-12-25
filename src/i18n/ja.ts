@@ -318,7 +318,7 @@ export const ja: Texts = {
 
   // New versions of the app
   checkUpdates: "更新を確認",
-  checkDaily: "1 日 1 回更新を確認する",
+  checkDaily: "更新を自動的に確認する",
   checkDailyHint: "GitHub に最新バージョンを問い合わせます。ファイルに関する情報は送信しません。",
   checkingUpdates: "更新を確認しています",
   newVersion: (version) => `新しいバージョン ${version}`,
