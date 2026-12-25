@@ -2700,7 +2700,7 @@ dependencies = [
 
 [[package]]
 name = "objectbox-browser"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "objc2",
  "objc2-app-kit",
@@ -2717,7 +2717,7 @@ dependencies = [
 
 [[package]]
 name = "obx-app"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "obx-sql",
@@ -2733,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "obx-reader"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "memmap2",
  "serde",
@@ -2744,7 +2744,7 @@ dependencies = [
 
 [[package]]
 name = "obx-sql"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "obx-reader",
  "rusqlite",
@@ -2754,7 +2754,7 @@ dependencies = [
 
 [[package]]
 name = "obx-writer"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "flatbuffers",
  "libc",
