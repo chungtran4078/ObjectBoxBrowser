@@ -9,7 +9,6 @@ import { Flag } from "./Flag";
 import { displayName } from "./format";
 import { CODES, isLanguage, LANGUAGES, type Language, LanguageContext, setLanguage, t } from "./i18n";
 import { translateError } from "./i18n/errors";
-import { LibraryDialog } from "./Library";
 import { useUpdates } from "./NewVersion";
 import { Palette, type Target } from "./Palette";
 import {
@@ -64,7 +63,7 @@ export function App() {
   const [theme, setShownTheme] = useState<Theme>("system");
   const [settingsAt, setSettingsAt] = useState<HTMLElement | null>(null);
   const [dialog, setDialog] = useState<
-    "about" | "library" | "backups" | { targets: Target[] } | { source: ExportSource } | { discard: () => void } | null
+    "about" | "backups" | { targets: Target[] } | { source: ExportSource } | { discard: () => void } | null
   >(null);
   const [ready, setReady] = useState(false);
   const updates = useUpdates(version);
@@ -239,7 +238,6 @@ export function App() {
         action("folder", t.scanFolder, "scan"),
         action("gear", t.settings, "settings"),
         action("clock", t.backups, "backups"),
-        action("gear", t.library, "library"),
         action("refresh", t.checkUpdates, "updates"),
         action("info", t.about, "about"),
         ...THEMES.filter((id) => id !== theme).map((id): Target => ({
@@ -301,7 +299,6 @@ export function App() {
         return workspace.current?.newTab();
       case "edit_records":
         return workspace.current?.toggleEditing();
-      case "library":
       case "backups":
         return setDialog(id);
       case "close":
@@ -426,7 +423,6 @@ export function App() {
           onClose={() => setSettingsAt(null)}
         />
       )}
-      {dialog === "library" && <LibraryDialog onClose={() => setDialog(null)} />}
       {dialog === "backups" && (
         <BackupsDialog
           onOpen={(path) => {

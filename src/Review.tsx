@@ -52,7 +52,6 @@ export function ReviewDialog(props: {
   onApplied: (opened: Opened | null) => void;
   onReload: () => void;
   onOpenCopy: (path: string) => void;
-  onLibrary: () => void;
   onClose: () => void;
 }) {
   const { file, edits, utc } = props;
@@ -109,8 +108,6 @@ export function ReviewDialog(props: {
     } catch (e) {
       const { message, cancelled, change } = failure(e);
       if (cancelled) return;
-      // Without a library, the dialog that explains it helps more than the message.
-      if (message === translateError("Choose an ObjectBox library first.")) return props.onLibrary();
       setError({ message, key: change });
     } finally {
       running.current = null;

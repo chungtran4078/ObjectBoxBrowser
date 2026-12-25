@@ -71,11 +71,7 @@ What follows from the license:
 - `THIRD_PARTY_LICENSES.txt` names the license and contains the third-party notices.
 - The library is not in the repository. `tools/get_objectbox.py` downloads it from ObjectBox's release page when the app is built, with a fixed version and checksum. The app itself never downloads it.
 
-Users can choose another library of version 4.x or 5.x in the settings, for example an older one for an older app:
-
-1. The dialog shows which library is used, and links to the ObjectBox download page.
-2. Loading a library runs its code, so only the included one is loaded without a choice of the user.
-3. The path is stored in the settings. If the file is missing later, the dialog appears and offers the included library.
+Users cannot choose another library. There was a dialog for that as long as the app came without one. A path that it stored is ignored.
 
 The automated tests of section 10 pass with 4.0.2 and 5.3.2. Other major versions are refused with a message. Libraries with Sync are accepted, but synced entities stay read-only.
 
@@ -100,13 +96,13 @@ The automated tests of section 10 pass with 4.0.2 and 5.3.2. Other major version
 | `crates/obx-app/src/backup.rs` (new) | Makes, lists, restores and deletes backups |
 | `src` | Edit mode, pending changes and the review dialog |
 
-Viewing does not depend on `obx-writer`. The library is loaded only when changes are applied.
+Viewing does not depend on `obx-writer`. The library is loaded only when editing is switched on.
 
 ### 4.1 Requests
 
 | Request | Purpose |
 |---|---|
-| `library`, `set_library` | Path, version and state of the library |
+| `library` | Loads the library and returns its version |
 | `check_changes` | Check a change set and return problems, warnings and old and new values. Writes nothing. |
 | `apply_changes` | Run section 6, with progress events |
 | `backups`, `restore_backup`, `delete_backup`, `delete_backups` | Section 7 |
@@ -241,7 +237,7 @@ All texts exist in the five languages of the app, and new Rust messages get tran
 
 | Situation | Behavior |
 |---|---|
-| Library missing, wrong version or not loadable | Explain, open the library dialog, keep the changes |
+| Library missing, wrong version or not loadable | Show the reason. Editing is not switched on. |
 | Folder not writable | Offer "Save as a copy" |
 | Not enough space for the backup | Show the space needed. Nothing is written without a backup. |
 | Unique value already used | Name the property and the record that was being saved |
@@ -292,14 +288,14 @@ Restoring a backup replaces the whole file and does not use the library. It is t
 
 1. **Writer:** `obx-writer`, fixtures and tests. No visible change.
 2. **Apply:** checks, conflicts, backups and requests in `obx-app`.
-3. **Interface:** edit mode, pending changes, review dialog, library dialog and backups.
+3. **Interface:** edit mode, pending changes, review dialog and backups.
 4. **Release check:** the tests by hand in section 10, then the documents in section 11.
 
 ## 13. Risks
 
 | Risk | Mitigation |
 |---|---|
-| ObjectBox objects to the included library | Remove `objectbox/` from the resources in `tauri.conf.json`. The dialog then asks for a file again. |
+| ObjectBox objects to the included library | Remove `objectbox/` from the resources in `tauri.conf.json`, and bring back the dialog that asks for a file, which was removed on 2026-12-25. |
 | A newer library changes the file so that an older app cannot open it | Test 3 in section 10, and backups |
 | The library crashes and takes the app down | The transaction protects the file. Move the writer to its own process if it happens in practice. |
 | Users edit a file while their app overwrites it | Warning, conflict check, backup |

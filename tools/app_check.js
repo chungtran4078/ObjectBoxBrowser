@@ -70,14 +70,12 @@
     const { invoke, transformCallback } = window.__TAURI_INTERNALS__;
     const request = (body) =>
       invoke("request", { body: JSON.stringify(body), events: `__CHANNEL__:${transformCallback(() => {})}` });
-    if (config.library) await request({ cmd: "set_library", path: config.library });
-    const { version, path } = await request({ cmd: "library" });
-    if (!version) throw new Error("the app has no ObjectBox library");
+    const version = await request({ cmd: "library" });
     button("Data").click();
     const [entity] = config.edit;
     all(".ents button").find((b) => b.innerText.split("\n")[0] === entity).click();
     await until("data", () => one(".bar h1").innerText === entity && loaded() && finished(), 10_000);
-    await timed(`edit with ${path ? "library" : "the included library"} ${version}`, async () => {
+    await timed(`edit with library ${version}`, async () => {
       if (one(".top.editing")) throw new Error("editing is on before it was asked for");
       const cell = await change("Edited by the check");
       if (!one(".top.editing")) throw new Error("double-click did not switch editing on");

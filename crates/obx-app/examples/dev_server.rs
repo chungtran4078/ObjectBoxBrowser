@@ -33,6 +33,7 @@ impl Read for Lines {
 fn main() {
     let dir = PathBuf::from(std::env::args().nth(1).expect("usage: dev_server <data dir> [port]"));
     let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/objectbox");
+    let library = obx_app::library_in(&library);
     let app = App::new(&dir.join("data"), &dir.join("cache"), &library).expect("start");
     let app = Arc::new(app);
     let port = std::env::args().nth(2).unwrap_or_else(|| "1421".to_owned());

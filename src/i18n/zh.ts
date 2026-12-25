@@ -208,12 +208,6 @@ export const zh: Texts = {
   conflict: "文件中的此记录已发生变化。",
   conflicts: (n) => `文件中有 ${count(n)} 条记录已发生变化。请重新加载以进行比较。您的更改会保留。`,
   notVerified: "文件内容与预期不符。请检查文件，或在设置中恢复备份。",
-  library: "ObjectBox 库",
-  libraryHint:
-    "更改由 ObjectBox 官方库写入，以确保索引正确。本应用已自带该库。您也可以改用版本 4 或 5 的其他文件。",
-  libraryTrust: "请只选择您信任的文件，因为应用会运行它。",
-  libraryIncluded: "（应用自带）",
-  useIncluded: "使用自带的库",
   downloadPage: "下载页面",
   backups: "备份",
   noBackups: "没有备份。每次更改文件前都会创建一个备份。",

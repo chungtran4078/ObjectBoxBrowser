@@ -223,12 +223,6 @@ export const en = {
   conflicts: (n: number) =>
     `${plural(n, "record")} changed in the file in the meantime. Reload it to compare. Your changes stay.`,
   notVerified: "The file does not contain what was expected. Check it, or restore the backup in the settings.",
-  library: "ObjectBox library",
-  libraryHint:
-    "ObjectBox's own library writes the changes, so that indexes stay correct. It comes with this app. You can also use another file of version 4 or 5.",
-  libraryTrust: "Choose only a file that you trust, because the app runs it.",
-  libraryIncluded: "(included in the app)",
-  useIncluded: "Use the included one",
   downloadPage: "Download page",
   backups: "Backups",
   noBackups: "There are no backups. One is made each time before a file is changed.",

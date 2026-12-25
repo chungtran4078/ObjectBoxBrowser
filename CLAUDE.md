@@ -36,7 +36,7 @@ pnpm tauri build --no-bundle --features automation
 python3 tools/app_check.py target/release/objectbox-browser fixtures/shop.mdb tools/app_check_small.json
 ```
 
-It also edits a copy of the file, with the library that comes with the app or the one in `OBX_LIBRARY`, and closes the window with unsaved changes.
+It also edits a copy of the file and closes the window with unsaved changes.
 
 `tools/make_large.py` makes a file of several hundred MB for `app_check_large.json`.
 

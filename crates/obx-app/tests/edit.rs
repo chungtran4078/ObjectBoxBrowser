@@ -19,9 +19,7 @@ impl Editor {
             eprintln!("SKIPPED: set OBX_LIBRARY to the path of libobjectbox");
             return None;
         };
-        let editor = Self::without_library(name);
-        editor.client.call(json!({"cmd": "set_library", "path": PathBuf::from(library)}));
-        Some(editor)
+        Some(Self::with(Client::with_library(Path::new(&library)), name))
     }
 
     fn without_library(name: &str) -> Editor {
@@ -194,9 +192,9 @@ fn never_deletes_silently() {
 #[test]
 fn reports_conflicts() {
     let Some(editor) = Editor::new("data.mdb") else { return };
-    let mut other =
-        Editor { client: Client::new(), opened: Value::Null, path: editor.path.clone() };
-    other.client.call(json!({"cmd": "set_library", "path": std::env::var("OBX_LIBRARY").unwrap()}));
+    let library = std::env::var("OBX_LIBRARY").unwrap();
+    let client = Client::with_library(Path::new(&library));
+    let mut other = Editor { client, opened: Value::Null, path: editor.path.clone() };
     other.opened = other.client.call(json!({"cmd": "open", "path": editor.path}));
     other.apply(&[
         other.change("update", "Person", json!("5"), &[("name", json!("theirs"))]),
@@ -356,45 +354,21 @@ fn suggests_a_copy_of_protected_files() {
 }
 
 #[test]
-fn uses_the_included_library_until_the_user_chooses_another() {
-    let Some(library) = std::env::var_os("OBX_LIBRARY") else {
-        eprintln!("SKIPPED: set OBX_LIBRARY to the path of libobjectbox");
-        return;
-    };
-    let folder = tempfile::tempdir().unwrap();
-    let name = format!("{}objectbox{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
-    let included = folder.path().join(name);
-    fs::copy(&library, &included).unwrap();
-    let mut editor = Editor::with(Client::with_library(folder.path()), "data.mdb");
-    let state = editor.client.call(json!({"cmd": "library"}));
-    assert_eq!((&state["path"], &state["included"]), (&Value::Null, &json!(true)));
-    assert!(state["version"].is_string(), "{state}");
-    editor.apply(&[editor.change("update", "Person", json!("4"), &[("name", json!("new"))])]);
-
-    let other = editor.client.dir.path().join("other");
-    fs::copy(&library, &other).unwrap();
-    let state = editor.client.call(json!({"cmd": "set_library", "path": other}));
-    assert_eq!(state["path"], json!(other));
-    assert_eq!(editor.client.call(json!({"cmd": "library"})), state);
-    let state = editor.client.call(json!({"cmd": "set_library", "path": null}));
-    assert_eq!(state["path"], Value::Null);
-    assert_eq!(editor.client.call(json!({"cmd": "library"})), state);
+fn names_the_version_of_the_library() {
+    let Some(editor) = Editor::new("data.mdb") else { return };
+    let version = editor.client.call(json!({"cmd": "library"}));
+    assert_eq!(version.as_str().unwrap().split('.').count(), 3);
 }
 
 #[test]
-fn needs_a_library_that_the_user_chose() {
+fn changes_nothing_without_the_library() {
     let editor = Editor::without_library("data.mdb");
     let change = editor.change("delete", "Team", json!("1"), &[]);
-    let error = editor.client.fail(editor.request(&[change], json!({})));
-    assert_eq!(error["message"], "Choose an ObjectBox library first.");
-    let state = editor.client.call(json!({"cmd": "library"}));
-    assert_eq!(state, json!({"path": null, "included": false}));
-    let error = editor.client.fail(json!({"cmd": "set_library", "path": null}));
-    assert_eq!(error["message"], "Choose an ObjectBox library first.");
-    editor.client.fail(json!({"cmd": "set", "key": "library", "value": "/tmp/x"}));
-    let error = editor.client.fail(json!({"cmd": "set_library", "path": editor.path}));
-    assert!(error["message"].as_str().unwrap().starts_with("The library cannot be loaded"));
-    assert_eq!(editor.client.call(json!({"cmd": "library"}))["path"], Value::Null);
+    for request in [json!({"cmd": "library"}), editor.request(&[change], json!({}))] {
+        let error = editor.client.fail(request);
+        let message = error["message"].as_str().unwrap();
+        assert!(message.starts_with("The library cannot be loaded"), "{message}");
+    }
     assert_eq!(fs::read(&editor.path).unwrap(), fs::read(fixture("edit.mdb")).unwrap());
 }
 

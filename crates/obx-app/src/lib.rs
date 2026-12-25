@@ -38,8 +38,10 @@ use store::{FileChange, Outcome, QueryChange, Store};
 /// Receives progress while a request runs.
 pub type Emit<'a> = &'a (dyn Fn(Json) + Sync);
 
-/// The setting with the path of an ObjectBox library that replaces the included one.
-const LIBRARY: &str = "library";
+/// The ObjectBox library in a folder. Its name depends on the system.
+pub fn library_in(folder: &Path) -> PathBuf {
+    folder.join(format!("{DLL_PREFIX}objectbox{DLL_SUFFIX}"))
+}
 
 /// A panic in one request must not block the others.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -54,9 +56,8 @@ pub struct App {
     sessions: Mutex<(u32, HashMap<u32, Arc<Session>>)>,
     jobs: Jobs,
     backups: Backups,
-    library: Mutex<Option<(PathBuf, Arc<Library>)>>,
-    /// The library that comes with the app. Missing if the app was built without it.
-    included: Option<PathBuf>,
+    /// The ObjectBox library that comes with the app, and its functions once it was needed.
+    library: (PathBuf, Mutex<Option<Arc<Library>>>),
     /// Held while a user's file is changed.
     writing: Mutex<()>,
 }
@@ -197,12 +198,8 @@ enum Request {
         key: String,
         value: Json,
     },
-    /// The ObjectBox library for changing files.
+    /// Loads the ObjectBox library and answers with its version.
     Library,
-    /// Without a path, the included library is used again.
-    SetLibrary {
-        path: Option<PathBuf>,
-    },
     /// One value for many records. Answers with changes, like an UPDATE in SQL.
     SetValue {
         session: u32,
@@ -277,10 +274,9 @@ fn answer(value: impl Serialize) -> Result<String> {
 }
 
 impl App {
-    /// `data` keeps the history, `cache` the private copies of open files. `library` is the folder
-    /// with the ObjectBox library that comes with the app.
+    /// `data` keeps the history, `cache` the private copies of open files. `library` is the
+    /// ObjectBox library, which is loaded when something is changed for the first time.
     pub fn new(data: &Path, cache: &Path, library: &Path) -> Result<App> {
-        let included = library.join(format!("{DLL_PREFIX}objectbox{DLL_SUFFIX}"));
         let (store, notice) = Store::open(data)?;
         Ok(App {
             snapshots: Snapshots::new(cache.join("copies"))?,
@@ -289,8 +285,7 @@ impl App {
             sessions: Mutex::default(),
             jobs: Jobs::default(),
             backups: Backups::new(data.join("backups")),
-            library: Mutex::default(),
-            included: included.is_file().then_some(included),
+            library: (library.to_owned(), Mutex::default()),
             writing: Mutex::default(),
         })
     }
@@ -336,24 +331,15 @@ impl App {
         Ok(info)
     }
 
-    /// Loads the library that the user chose, or else the included one.
     fn library(&self) -> Result<Arc<Library>> {
-        let path = lock(&self.store).setting(LIBRARY)?;
-        let path = path.as_str().map(PathBuf::from).or_else(|| self.included.clone());
-        let path = path.ok_or_else(|| Error::new("Choose an ObjectBox library first."))?;
-        self.load_library(path)
-    }
-
-    fn load_library(&self, path: PathBuf) -> Result<Arc<Library>> {
-        let mut loaded = lock(&self.library);
-        if let Some((from, library)) = &*loaded
-            && *from == path
-        {
+        let (path, loaded) = &self.library;
+        let mut loaded = lock(loaded);
+        if let Some(library) = &*loaded {
             return Ok(library.clone());
         }
-        let library = Library::load(&path).map(Arc::new);
+        let library = Library::load(path).map(Arc::new);
         let library = library.map_err(|error| Error::new(error.message))?;
-        *loaded = Some((path, library.clone()));
+        *loaded = Some(library.clone());
         Ok(library)
     }
 
@@ -537,34 +523,8 @@ impl App {
             Request::ForgetQuery { id } => answer(store().forget_query(id)?),
             Request::Clear { what } => answer(store().clear(&what)?),
             Request::Setting { key } => answer(store().setting(&key)?),
-            // Loading a library runs its code, so only `SetLibrary` may choose one.
-            Request::Set { key, .. } if key == LIBRARY => Err(Error::new("Not possible.")),
             Request::Set { key, value } => answer(store().set(&key, &value)?),
-            Request::Library => {
-                let path = store().setting(LIBRARY)?;
-                let included = self.included.is_some();
-                if path.is_null() && !included {
-                    return answer(json!({ "path": null, "included": false }));
-                }
-                let mut state = json!({ "path": path, "included": included });
-                match self.library() {
-                    Ok(library) => state["version"] = json!(library.release()),
-                    Err(error) => state["error"] = json!(error.message),
-                }
-                answer(state)
-            }
-            Request::SetLibrary { path } => {
-                let file = path.clone().or_else(|| self.included.clone());
-                let file = file.ok_or_else(|| Error::new("Choose an ObjectBox library first."))?;
-                let library = self.load_library(file)?;
-                let path = path.map(|path| text(&path));
-                store().set(LIBRARY, &json!(path))?;
-                answer(json!({
-                    "path": path,
-                    "included": self.included.is_some(),
-                    "version": library.release(),
-                }))
-            }
+            Request::Library => answer(self.library()?.release()),
             Request::SetValue { session, job, entity, column, ids, value } => {
                 let session = self.session(session)?;
                 let job = self.jobs.start(&job);

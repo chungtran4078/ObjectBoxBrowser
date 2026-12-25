@@ -24,7 +24,7 @@ export function Settings(props: {
   /** Whether the app looks for a new version on its own. */
   updates: boolean;
   onUpdates: (on: boolean) => void;
-  onShow: (dialog: "library" | "backups") => void;
+  onShow: (dialog: "backups") => void;
   onClose: () => void;
 }) {
   return (
@@ -53,10 +53,6 @@ export function Settings(props: {
       <button type="button" onClick={() => props.onShow("backups")}>
         <Icon name="clock" />
         {t.backups}
-      </button>
-      <button type="button" onClick={() => props.onShow("library")}>
-        <Icon name="box" />
-        {t.library}
       </button>
     </Popover>
   );

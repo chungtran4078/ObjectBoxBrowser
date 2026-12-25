@@ -66,12 +66,6 @@ fn open_releases(app: AppHandle) -> Result<(), Error> {
     app.opener().open_url(page, None::<&str>).map_err(failed)
 }
 
-#[tauri::command]
-fn open_library_page(app: AppHandle) -> Result<(), Error> {
-    let page = "https://github.com/objectbox/objectbox-c/releases";
-    app.opener().open_url(page, None::<&str>).map_err(failed)
-}
-
 /// Opens the licenses of the libraries in the text editor of the system.
 #[tauri::command]
 fn open_licenses(app: AppHandle) -> Result<(), Error> {
@@ -146,6 +140,7 @@ fn main() {
         .setup(|app| {
             let paths = app.path();
             let library = paths.resolve("objectbox", BaseDirectory::Resource)?;
+            let library = obx_app::library_in(&library);
             let logic = App::new(&paths.app_data_dir()?, &paths.app_cache_dir()?, &library)?;
             app.manage(Arc::new(logic));
             menu::attach(app);
@@ -165,7 +160,6 @@ fn main() {
             reveal,
             open_repository,
             open_releases,
-            open_library_page,
             open_licenses,
             quit,
             set_unsaved,

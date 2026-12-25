@@ -8,7 +8,6 @@ import { HistoryPanel } from "./History";
 import { t } from "./i18n";
 import { translateError } from "./i18n/errors";
 import { Icon } from "./icons";
-import { LibraryDialog, loadLibrary } from "./Library";
 import type { Target } from "./Palette";
 import { isMac, modifier, setUnsaved } from "./platform";
 import { ReviewDialog } from "./Review";
@@ -97,7 +96,7 @@ export function Workspace(props: {
   const [edits, setEdits] = useState<Edits>([]);
   /** Earlier states, for undo. */
   const [past, setPast] = useState<Edits[]>([]);
-  const [dialog, setDialog] = useState<"review" | "discard" | "library" | null>(null);
+  const [dialog, setDialog] = useState<"review" | "discard" | null>(null);
 
   const change = useCallback(
     (update: (old: Edits) => Edits) => {
@@ -112,24 +111,18 @@ export function Workspace(props: {
     setEdits([]);
     setPast([]);
   };
-  /** Who waits for the library dialog. */
-  const waiting = useRef<((on: boolean) => void) | null>(null);
-  /** Switches editing on. False if the user did not choose a library. */
+  /** Switches editing on. False if changes could not be written. */
   const startEditing = async (): Promise<boolean> => {
     if (editing) return true;
     try {
       // Better now than after an hour of changes.
-      const library = await loadLibrary();
-      if (library.version) {
-        setEditing(true);
-        return true;
-      }
+      await call<string>({ cmd: "library" });
+      setEditing(true);
+      return true;
     } catch (error) {
       report(error);
       return false;
     }
-    setDialog("library");
-    return new Promise((resolve) => (waiting.current = resolve));
   };
   const stopEditing = () => {
     if (edits.length) return setDialog("discard");
@@ -524,18 +517,7 @@ export function Workspace(props: {
           }}
           onReload={props.onReload}
           onOpenCopy={props.onOpen}
-          onLibrary={() => setDialog("library")}
           onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog === "library" && (
-        <LibraryDialog
-          onReady={() => setEditing(true)}
-          onClose={() => {
-            setDialog(null);
-            waiting.current?.(editing);
-            waiting.current = null;
-          }}
         />
       )}
       {dialog === "discard" && (

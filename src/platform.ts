@@ -34,23 +34,6 @@ export async function chooseTarget(name: string): Promise<string | null> {
   return save({ defaultPath: name, filters: [{ name: extension.toUpperCase(), extensions: [extension] }] });
 }
 
-export async function chooseLibrary(): Promise<string | null> {
-  if (!inApp) return ask("Path of libobjectbox");
-  return open({
-    title: t.library,
-    filters: [
-      { name: t.library, extensions: ["dylib", "so", "dll"] },
-      { name: t.allFiles, extensions: ["*"] },
-    ],
-  });
-}
-
-/** Where ObjectBox offers its library. */
-export async function openLibraryPage() {
-  if (inApp) await invoke("open_library_page");
-  else window.open("https://github.com/objectbox/objectbox-c/releases");
-}
-
 /** Runs when the user closes the window or quits. The app waits for `quit` as the answer. */
 export function onQuit(run: () => void): () => void {
   if (!inApp) return () => {};

@@ -281,12 +281,6 @@ export const ERRORS: Record<string, [string, string, string, string]> = {
     "Недостаточно места на диске. Для копии нужно {} МБ.",
     "ディスクの空き容量が足りません。コピーには {} MB 必要です。",
   ],
-  "Choose an ObjectBox library first.": [
-    "Hãy chọn thư viện ObjectBox trước.",
-    "请先选择 ObjectBox 库。",
-    "Сначала выберите библиотеку ObjectBox.",
-    "先に ObjectBox ライブラリを選択してください。",
-  ],
   "This file is not an ObjectBox library.": [
     "File này không phải là thư viện ObjectBox.",
     "此文件不是 ObjectBox 库。",

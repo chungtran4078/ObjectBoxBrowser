@@ -49,7 +49,7 @@ Drop a file or a folder on the window, or pass it on the command line. Shortcuts
 | Delete | Delete the selected records, or the one clicked last. On macOS also the backspace key |
 | Right-click | Set one value for all selected records, update with SQL, or delete |
 | Enter, Cmd Z | While editing: change the value clicked last, take back the last change |
-| Cmd , | Settings: language, light or dark, check for updates, backups, ObjectBox library |
+| Cmd , | Settings: language, light or dark, check for updates, backups |
 
 Every entity is a table with the names of its properties. Dates are numbers in SQL: milliseconds since 1970, or nanoseconds for `DateNano`. Lists are JSON text.
 
@@ -75,7 +75,7 @@ WHERE name LIKE ' %'
 3. Choose "Review" to see every change, then "Apply". Nothing is written before that.
 4. "Editing" in the top bar switches editing off again.
 
-- **ObjectBox library:** changes are written by ObjectBox's own library, so that indexes, unique values and relations stay correct. Version 5.3.2 comes with the app. To use another one, download version 4 or 5 from [objectbox-c](https://github.com/objectbox/objectbox-c/releases) and choose the file `libobjectbox` in the settings. Viewing, queries and export do not use it.
+- **ObjectBox library:** changes are written by ObjectBox's own library, so that indexes, unique values and relations stay correct. Version 5.3.2 comes with the app. Viewing, queries and export do not use it.
 - **Backups:** the file is copied before every change. The newest 5 copies per file are kept and can be restored from the settings.
 - **Files in use:** close the app that has the file open first, or write the changes to a copy.
 - **Conflicts:** if a record was changed in the file in the meantime, nothing is written until you have loaded the file again.

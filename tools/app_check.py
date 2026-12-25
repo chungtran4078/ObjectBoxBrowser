@@ -2,8 +2,7 @@
 
 The app must be built with `--features automation`. It gets its own data folder, so that the
 history on this computer stays as it is. If the config names a value to edit, it also edits records,
-but only in a copy of the file. It uses the ObjectBox library that comes with the app, or the one named
-by the variable OBX_LIBRARY. On a locked screen the times are far too long.
+but only in a copy of the file. On a locked screen the times are far too long.
 """
 
 import json
@@ -46,9 +45,6 @@ def main():
     app, database = sys.argv[1:3]
     config = json.loads(Path(sys.argv[3]).read_text(encoding="utf-8")) if len(sys.argv) > 3 else {}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as home:
-        library = os.environ.get("OBX_LIBRARY")
-        if library:
-            config["library"] = str(Path(library).resolve())
         if config.get("edit"):
             (Path(home) / "edited").mkdir()
             database = shutil.copy(database, Path(home) / "edited" / "data.mdb")
