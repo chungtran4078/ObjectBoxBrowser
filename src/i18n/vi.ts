@@ -211,10 +211,10 @@ export const vi: Texts = {
   notVerified: "File không chứa đúng dữ liệu mong đợi. Hãy kiểm tra lại hoặc khôi phục bản sao lưu trong phần cài đặt.",
   library: "Thư viện ObjectBox",
   libraryHint:
-    "Thay đổi được ghi bằng thư viện của chính ObjectBox để index luôn đúng. Vì lý do giấy phép, app không kèm thư viện này. Hãy tải phiên bản 4 hoặc 5 rồi chọn file libobjectbox.",
+    "Thay đổi được ghi bằng thư viện của chính ObjectBox để index luôn đúng. Thư viện này có sẵn trong app. Bạn cũng có thể dùng file khác thuộc phiên bản 4 hoặc 5.",
   libraryTrust: "Chỉ chọn file bạn tin cậy, vì app sẽ chạy nó.",
-  libraryFound: "Tìm thấy trên máy này:",
-  useFound: "Dùng file này",
+  libraryIncluded: "(có sẵn trong app)",
+  useIncluded: "Dùng bản có sẵn",
   downloadPage: "Trang tải về",
   backups: "Bản sao lưu",
   noBackups: "Chưa có bản sao lưu nào. App tạo một bản mỗi khi sắp thay đổi file.",

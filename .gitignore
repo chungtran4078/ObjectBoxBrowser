@@ -13,3 +13,7 @@
 *.mdb
 !/fixtures/*.mdb
 .vitest/
+
+# The ObjectBox library, see tools/get_objectbox.py. It is not open source.
+/src-tauri/objectbox/*
+!/src-tauri/objectbox/THIRD-PARTY-NOTICES.txt

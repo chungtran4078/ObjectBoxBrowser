@@ -14,10 +14,10 @@ cargo test -p obx-app scans_folders  # one test
 cargo fmt --check && cargo clippy --all-targets -- -D warnings
 ```
 
-Writing needs the official ObjectBox library, which is not part of this project. Tests that write are skipped unless `OBX_LIBRARY` names a `libobjectbox` of version 4 or 5. Run them after every change to `obx-writer`, `edit.rs` or `backup.rs`:
+Writing needs the official ObjectBox library. `tools/get_objectbox.py` downloads it into `src-tauri/objectbox`, from where it becomes part of the app, and prints its path. `pnpm tauri dev` and `build` run it. It is not open source, so do not commit it. Tests that write are skipped unless `OBX_LIBRARY` names a `libobjectbox` of version 4 or 5. Run them after every change to `obx-writer`, `edit.rs` or `backup.rs`:
 
 ```bash
-OBX_LIBRARY=/usr/local/lib/libobjectbox.dylib cargo test -p obx-writer -p obx-app
+OBX_LIBRARY="$(python3 tools/get_objectbox.py)" cargo test -p obx-writer -p obx-app
 ```
 
 CI runs all of these on macOS, Windows and Linux.
@@ -36,7 +36,7 @@ pnpm tauri build --no-bundle --features automation
 python3 tools/app_check.py target/release/objectbox-browser fixtures/shop.mdb tools/app_check_small.json
 ```
 
-With `OBX_LIBRARY` set, it also edits a copy of the file and closes the window with unsaved changes.
+It also edits a copy of the file, with the library that comes with the app or the one in `OBX_LIBRARY`, and closes the window with unsaved changes.
 
 `tools/make_large.py` makes a file of several hundred MB for `app_check_large.json`.
 
@@ -65,7 +65,7 @@ A new request needs: a variant in `Request`, its arm in `App::call`, a test in `
 - **The grid** draws only visible rows and scrolls them itself. An element as high as all rows makes WebKit use over 1 GB of memory.
 - **Slow work** takes a job name and must stay cancellable. Events of a job can arrive late, so `call()` drops those after the answer. The answer must therefore contain the complete result.
 - **Versions:** the minor versions of the Tauri packages in `package.json` and `Cargo.lock` must match, and `react` must equal `react-dom`. `tauri-plugin-dialog` and `tauri-plugin-fs` are held back because later versions need Rust 1.94.
-- **Licenses:** after a change of dependencies, run `python3 tools/make_licenses.py` and commit `THIRD_PARTY_LICENSES.txt`. CI fails if it is old. `tauri.macos.conf.json` removes `licenseFile`, so that the macOS installer opens without a license window.
+- **Licenses:** after a change of dependencies, or of the ObjectBox library, run `python3 tools/make_licenses.py` and commit `THIRD_PARTY_LICENSES.txt`. CI fails if it is old. `tauri.macos.conf.json` removes `licenseFile`, so that the macOS installer opens without a license window.
 - **Icons** in `src-tauri/icons` come from `assets/logo/icons`. Do not run `tauri icon`, it would overwrite them.
 - **Windows paths:** `fs::canonicalize` adds the prefix `\\?\`. Use the path that the app returns.
 

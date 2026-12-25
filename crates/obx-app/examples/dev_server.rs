@@ -4,7 +4,7 @@
 use obx_app::App;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use tiny_http::{Header, Method, Response, Server, StatusCode};
@@ -32,7 +32,9 @@ impl Read for Lines {
 
 fn main() {
     let dir = PathBuf::from(std::env::args().nth(1).expect("usage: dev_server <data dir> [port]"));
-    let app = Arc::new(App::new(&dir.join("data"), &dir.join("cache")).expect("start"));
+    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/objectbox");
+    let app = App::new(&dir.join("data"), &dir.join("cache"), &library).expect("start");
+    let app = Arc::new(app);
     let port = std::env::args().nth(2).unwrap_or_else(|| "1421".to_owned());
     let address = format!("127.0.0.1:{port}");
     let server = Server::http(&address).expect("the port is free");

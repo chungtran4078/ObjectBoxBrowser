@@ -10,6 +10,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
+from get_objectbox import VERSION
+
 ROOT = Path(__file__).parent.parent
 # One list for all systems, so that every installer has the same file.
 TARGETS = [
@@ -158,13 +160,24 @@ def third_party():
     users[f"MIT License\n\nCopyright (c) The Rust Project Contributors\n\n{MIT}"].append("Rust standard library")
     users[WEBVIEW2].append("Microsoft WebView2 loader (only on Windows)")
 
+    # From the archive of ObjectBox 6.0.0-rc2, because older ones came without it. ObjectBox writes it
+    # for all of its programs, so it also names parts that this library does not have.
+    notices = ROOT / "src-tauri" / "objectbox" / "THIRD-PARTY-NOTICES.txt"
+    users[clean(notices.read_text(encoding="utf-8"))].append(f"ObjectBox library {VERSION}")
+
     line = "=" * 80
     out = [
         "Third-party software in ObjectBox Browser",
         "",
         "ObjectBox Browser itself is under the MIT License. It contains the software in",
         "this list, for which the licenses below apply. Some parts are only in the app",
-        "for one system. The app does not contain the ObjectBox library.",
+        "for one system.",
+        "",
+        "The app also comes with the ObjectBox library, which writes changes to files. It is",
+        "a separate file, is used without changes, and is not open source: Copyright",
+        "ObjectBox Ltd. All rights reserved. The ObjectBox Binary License applies to it:",
+        "https://objectbox.io/0209-ob-binary-license/. The software that it contains itself",
+        "is listed below under its name.",
         "",
         "The source code of each package is at the address next to it. The packages under",
         "the Mozilla Public License 2.0 (MPL-2.0) are used without changes.",

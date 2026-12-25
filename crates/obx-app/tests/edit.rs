@@ -25,7 +25,10 @@ impl Editor {
     }
 
     fn without_library(name: &str) -> Editor {
-        let client = Client::new();
+        Self::with(Client::new(), name)
+    }
+
+    fn with(client: Client, name: &str) -> Editor {
         let folder = client.dir.path().join("project");
         fs::create_dir(&folder).unwrap();
         let path = folder.join(name);
@@ -353,12 +356,41 @@ fn suggests_a_copy_of_protected_files() {
 }
 
 #[test]
+fn uses_the_included_library_until_the_user_chooses_another() {
+    let Some(library) = std::env::var_os("OBX_LIBRARY") else {
+        eprintln!("SKIPPED: set OBX_LIBRARY to the path of libobjectbox");
+        return;
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let name = format!("{}objectbox{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX);
+    let included = folder.path().join(name);
+    fs::copy(&library, &included).unwrap();
+    let mut editor = Editor::with(Client::with_library(folder.path()), "data.mdb");
+    let state = editor.client.call(json!({"cmd": "library"}));
+    assert_eq!((&state["path"], &state["included"]), (&Value::Null, &json!(true)));
+    assert!(state["version"].is_string(), "{state}");
+    editor.apply(&[editor.change("update", "Person", json!("4"), &[("name", json!("new"))])]);
+
+    let other = editor.client.dir.path().join("other");
+    fs::copy(&library, &other).unwrap();
+    let state = editor.client.call(json!({"cmd": "set_library", "path": other}));
+    assert_eq!(state["path"], json!(other));
+    assert_eq!(editor.client.call(json!({"cmd": "library"})), state);
+    let state = editor.client.call(json!({"cmd": "set_library", "path": null}));
+    assert_eq!(state["path"], Value::Null);
+    assert_eq!(editor.client.call(json!({"cmd": "library"})), state);
+}
+
+#[test]
 fn needs_a_library_that_the_user_chose() {
     let editor = Editor::without_library("data.mdb");
     let change = editor.change("delete", "Team", json!("1"), &[]);
     let error = editor.client.fail(editor.request(&[change], json!({})));
     assert_eq!(error["message"], "Choose an ObjectBox library first.");
-    assert_eq!(editor.client.call(json!({"cmd": "library"}))["path"], Value::Null);
+    let state = editor.client.call(json!({"cmd": "library"}));
+    assert_eq!(state, json!({"path": null, "included": false}));
+    let error = editor.client.fail(json!({"cmd": "set_library", "path": null}));
+    assert_eq!(error["message"], "Choose an ObjectBox library first.");
     editor.client.fail(json!({"cmd": "set", "key": "library", "value": "/tmp/x"}));
     let error = editor.client.fail(json!({"cmd": "set_library", "path": editor.path}));
     assert!(error["message"].as_str().unwrap().starts_with("The library cannot be loaded"));

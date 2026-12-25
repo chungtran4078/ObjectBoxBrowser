@@ -27,6 +27,7 @@ use serde_json::{Value as Json, json};
 use session::{Session, Source};
 use snapshot::Snapshots;
 use std::collections::HashMap;
+use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -37,15 +38,8 @@ use store::{FileChange, Outcome, QueryChange, Store};
 /// Receives progress while a request runs.
 pub type Emit<'a> = &'a (dyn Fn(Json) + Sync);
 
-/// The setting with the path of the ObjectBox library.
+/// The setting with the path of an ObjectBox library that replaces the included one.
 const LIBRARY: &str = "library";
-/// Where the install script of ObjectBox and package managers put it.
-const COMMON_PLACES: [&str; 4] = [
-    "/usr/local/lib/libobjectbox.dylib",
-    "/opt/homebrew/lib/libobjectbox.dylib",
-    "/usr/local/lib/libobjectbox.so",
-    "/usr/lib/libobjectbox.so",
-];
 
 /// A panic in one request must not block the others.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -61,6 +55,8 @@ pub struct App {
     jobs: Jobs,
     backups: Backups,
     library: Mutex<Option<(PathBuf, Arc<Library>)>>,
+    /// The library that comes with the app. Missing if the app was built without it.
+    included: Option<PathBuf>,
     /// Held while a user's file is changed.
     writing: Mutex<()>,
 }
@@ -201,10 +197,11 @@ enum Request {
         key: String,
         value: Json,
     },
-    /// The ObjectBox library for changing files, or where one was found.
+    /// The ObjectBox library for changing files.
     Library,
+    /// Without a path, the included library is used again.
     SetLibrary {
-        path: PathBuf,
+        path: Option<PathBuf>,
     },
     /// One value for many records. Answers with changes, like an UPDATE in SQL.
     SetValue {
@@ -280,8 +277,10 @@ fn answer(value: impl Serialize) -> Result<String> {
 }
 
 impl App {
-    /// `data` keeps the history, `cache` the private copies of open files.
-    pub fn new(data: &Path, cache: &Path) -> Result<App> {
+    /// `data` keeps the history, `cache` the private copies of open files. `library` is the folder
+    /// with the ObjectBox library that comes with the app.
+    pub fn new(data: &Path, cache: &Path, library: &Path) -> Result<App> {
+        let included = library.join(format!("{DLL_PREFIX}objectbox{DLL_SUFFIX}"));
         let (store, notice) = Store::open(data)?;
         Ok(App {
             snapshots: Snapshots::new(cache.join("copies"))?,
@@ -291,6 +290,7 @@ impl App {
             jobs: Jobs::default(),
             backups: Backups::new(data.join("backups")),
             library: Mutex::default(),
+            included: included.is_file().then_some(included),
             writing: Mutex::default(),
         })
     }
@@ -336,10 +336,10 @@ impl App {
         Ok(info)
     }
 
-    /// Loads the library that the user chose.
+    /// Loads the library that the user chose, or else the included one.
     fn library(&self) -> Result<Arc<Library>> {
         let path = lock(&self.store).setting(LIBRARY)?;
-        let path = path.as_str().map(PathBuf::from);
+        let path = path.as_str().map(PathBuf::from).or_else(|| self.included.clone());
         let path = path.ok_or_else(|| Error::new("Choose an ObjectBox library first."))?;
         self.load_library(path)
     }
@@ -542,19 +542,28 @@ impl App {
             Request::Set { key, value } => answer(store().set(&key, &value)?),
             Request::Library => {
                 let path = store().setting(LIBRARY)?;
-                let found = COMMON_PLACES.iter().find(|path| Path::new(path).is_file());
-                if path.is_null() {
-                    return answer(json!({ "path": null, "found": found }));
+                let included = self.included.is_some();
+                if path.is_null() && !included {
+                    return answer(json!({ "path": null, "included": false }));
                 }
-                answer(match self.library() {
-                    Ok(library) => json!({ "path": path, "version": library.release() }),
-                    Err(error) => json!({ "path": path, "found": found, "error": error.message }),
-                })
+                let mut state = json!({ "path": path, "included": included });
+                match self.library() {
+                    Ok(library) => state["version"] = json!(library.release()),
+                    Err(error) => state["error"] = json!(error.message),
+                }
+                answer(state)
             }
             Request::SetLibrary { path } => {
-                let library = self.load_library(path.clone())?;
-                store().set(LIBRARY, &json!(text(&path)))?;
-                answer(json!({ "path": text(&path), "version": library.release() }))
+                let file = path.clone().or_else(|| self.included.clone());
+                let file = file.ok_or_else(|| Error::new("Choose an ObjectBox library first."))?;
+                let library = self.load_library(file)?;
+                let path = path.map(|path| text(&path));
+                store().set(LIBRARY, &json!(path))?;
+                answer(json!({
+                    "path": path,
+                    "included": self.included.is_some(),
+                    "version": library.release(),
+                }))
             }
             Request::SetValue { session, job, entity, column, ids, value } => {
                 let session = self.session(session)?;

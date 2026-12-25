@@ -55,7 +55,8 @@ functions! {
 const SUPPORTED: std::ops::RangeInclusive<i32> = 4..=5;
 
 impl Library {
-    /// Loads the library. This runs its code, so the user must have chosen the file.
+    /// Loads the library. This runs its code, so it must be the included file or one that the user
+    /// chose.
     pub fn load(path: &Path) -> Result<Library> {
         // SAFETY: the user trusts this file. Nothing safer is possible with a foreign library.
         let file = unsafe { libloading::Library::new(path) }

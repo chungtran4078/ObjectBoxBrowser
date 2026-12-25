@@ -21,8 +21,13 @@ pub fn expected(name: &str) -> Value {
 
 impl Client {
     pub fn new() -> Client {
+        Self::with_library(Path::new("/nowhere"))
+    }
+
+    /// `library` is the folder with the ObjectBox library that comes with the app.
+    pub fn with_library(library: &Path) -> Client {
         let dir = tempfile::tempdir().unwrap();
-        let app = App::new(&dir.path().join("data"), &dir.path().join("cache")).unwrap();
+        let app = App::new(&dir.path().join("data"), &dir.path().join("cache"), library).unwrap();
         Client { app, dir }
     }
 

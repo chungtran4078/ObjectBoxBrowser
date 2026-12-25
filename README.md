@@ -70,12 +70,12 @@ WHERE name LIKE ' %'
 
 ## Edit records
 
-1. Double-click a value in the table. This switches on editing for the open file, and the top bar changes its color. The first time, the app asks for the ObjectBox library, see below.
+1. Double-click a value in the table. This switches on editing for the open file, and the top bar changes its color.
 2. Change values, add records, or delete and duplicate selected ones. The Delete key and the menu on right-click also delete, and `UPDATE` in an SQL tab changes many records at once. To give many records the same value, tick them, right-click a value and choose "Edit selected". An entity without records has the button "Add record".
 3. Choose "Review" to see every change, then "Apply". Nothing is written before that.
 4. "Editing" in the top bar switches editing off again.
 
-- **ObjectBox library:** changes are written by ObjectBox's own library, so that indexes, unique values and relations stay correct. Its license does not clearly allow this app to include it. Download version 4 or 5 from [objectbox-c](https://github.com/objectbox/objectbox-c/releases), and choose the file `libobjectbox` when the app asks for it. Viewing, queries and export do not need it.
+- **ObjectBox library:** changes are written by ObjectBox's own library, so that indexes, unique values and relations stay correct. Version 5.3.2 comes with the app. To use another one, download version 4 or 5 from [objectbox-c](https://github.com/objectbox/objectbox-c/releases) and choose the file `libobjectbox` in the settings. Viewing, queries and export do not use it.
 - **Backups:** the file is copied before every change. The newest 5 copies per file are kept and can be restored from the settings.
 - **Files in use:** close the app that has the file open first, or write the changes to a copy.
 - **Conflicts:** if a record was changed in the file in the meantime, nothing is written until you have loaded the file again.
@@ -103,7 +103,7 @@ RAM is measured right after each step and includes the three helper processes of
 
 ## Develop
 
-Needs Rust 1.93, Node.js 26, pnpm and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
+Needs Rust 1.93, Node.js 26, pnpm, Python 3 and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
 
 ```bash
 pnpm install
@@ -112,6 +112,8 @@ cargo test          # reader, SQL and app logic
 pnpm test           # interface helpers
 pnpm tauri build    # build installers for this system
 ```
+
+`pnpm tauri dev` and `pnpm tauri build` first run `tools/get_objectbox.py`. It downloads the ObjectBox library from ObjectBox's release page, checks it and puts it into `src-tauri/objectbox`. It is not part of this repository.
 
 After a change of dependencies, run `python3 tools/make_licenses.py` and commit the result.
 
@@ -137,5 +139,7 @@ To publish a version, set it in `Cargo.toml` and push a tag such as `v0.1.0`. Gi
 ## License
 
 [MIT](LICENSE), by [Chung Tran](https://github.com/chungtran4078). Not affiliated with ObjectBox Ltd.
+
+The installers also contain the ObjectBox library. It is not open source: the [ObjectBox Binary License](https://objectbox.io/0209-ob-binary-license/) applies to it, not the MIT License.
 
 The app contains other open source software. [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt) has its licenses. It comes with every installer. To read it in the app, open "About ObjectBox Browser" in the menu bar and choose "Show licenses".

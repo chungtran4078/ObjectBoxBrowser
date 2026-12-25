@@ -145,7 +145,9 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let paths = app.path();
-            app.manage(Arc::new(App::new(&paths.app_data_dir()?, &paths.app_cache_dir()?)?));
+            let library = paths.resolve("objectbox", BaseDirectory::Resource)?;
+            let logic = App::new(&paths.app_data_dir()?, &paths.app_cache_dir()?, &library)?;
+            app.manage(Arc::new(logic));
             menu::attach(app);
             #[cfg(target_os = "macos")]
             terminate::attach(app.handle());

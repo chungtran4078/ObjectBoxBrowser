@@ -6,16 +6,17 @@ import { chooseLibrary, openLibraryPage } from "./platform";
 import { Button, Dialog, IconButton, report, useLoaded } from "./ui";
 
 export interface LibraryState {
-  /** The library that the user chose. */
+  /** The library that the user chose instead of the included one. */
   path: string | null;
+  /** Whether the app comes with a library. */
+  included: boolean;
   version?: string;
-  found?: string | null;
   error?: string;
 }
 
 export const loadLibrary = () => call<LibraryState>({ cmd: "library" });
 
-/** Lets the user choose the ObjectBox library, which writes the changes. */
+/** Shows the ObjectBox library, which writes the changes, and lets the user choose another one. */
 export function LibraryDialog(props: { onReady?: () => void; onClose: () => void }) {
   const [chosen, setChosen] = useState<LibraryState | null>(null);
   const [error, setError] = useState("");
@@ -23,8 +24,8 @@ export function LibraryDialog(props: { onReady?: () => void; onClose: () => void
   const { value } = useLoaded(loadLibrary, []);
   const state = chosen ?? value;
 
+  /** Without a path, the included library. */
   const use = async (path: string | null) => {
-    if (!path) return;
     setBusy(true);
     setError("");
     try {
@@ -36,6 +37,10 @@ export function LibraryDialog(props: { onReady?: () => void; onClose: () => void
       setBusy(false);
     }
   };
+  const choose = async () => {
+    const path = await chooseLibrary();
+    if (path) await use(path);
+  };
   const problem = error || (state?.error && translateError(state.error));
 
   return (
@@ -46,14 +51,10 @@ export function LibraryDialog(props: { onReady?: () => void; onClose: () => void
       </header>
       <div className="note">
         <p>{t.libraryHint}</p>
-        {state?.path && (
+        {state && (state.path || state.version) && (
           <p>
-            {state.version && <b>{t.version(state.version)}</b>} <code>{state.path}</code>
-          </p>
-        )}
-        {!state?.path && state?.found && (
-          <p>
-            {t.libraryFound} <code>{state.found}</code>
+            {state.version && <b>{t.version(state.version)}</b>}{" "}
+            {state.path ? <code>{state.path}</code> : t.libraryIncluded}
           </p>
         )}
         <p className="dim">{t.libraryTrust}</p>
@@ -66,12 +67,12 @@ export function LibraryDialog(props: { onReady?: () => void; onClose: () => void
       <footer>
         <Button onClick={() => void openLibraryPage().catch(report)}>{t.downloadPage}</Button>
         <span className="grow" />
-        <Button disabled={busy} onClick={() => void chooseLibrary().then(use, report)}>
+        <Button disabled={busy} onClick={() => void choose().catch(report)}>
           {t.chooseFile}
         </Button>
-        {state?.found && !state.version && (
-          <Button primary disabled={busy} onClick={() => void use(state.found ?? null)}>
-            {t.useFound}
+        {state?.path && state.included && (
+          <Button primary={!state.version} disabled={busy} onClick={() => void use(null)}>
+            {t.useIncluded}
           </Button>
         )}
         {state?.version && (

@@ -61,17 +61,23 @@ Not tested yet: a real app in the iOS Simulator, files from ObjectBox versions b
 
 ### 3.1 Where the library comes from
 
-**The app does not ship the library.** The prebuilt library is under the [ObjectBox Binary License](https://objectbox.io/0209-ob-binary-license/), not under an open source license. It does not clearly allow a third-party app to redistribute it. The app does not download it either.
+**The app ships the library**, version 5.3.2, since 2026-12-25. Before that, users had to get it themselves.
 
-The user points the app to a library on their computer:
+It is under the [ObjectBox Binary License](https://objectbox.io/0209-ob-binary-license/), not under an open source license. The license allows using the library "in creating Applications" (2a) and speaks of applications with which it "is bundled or packaged" (10). The README of [objectbox-c](https://github.com/objectbox/objectbox-c) asks to include its third-party notices when an application is distributed with it. What stays open: the license excludes competitors, and ObjectBox alone decides who is one. It can also be changed or ended. Written permission from ObjectBox would settle this.
 
-1. When edit mode is first used, the app looks for `libobjectbox` in `/usr/local/lib`, where ObjectBox's own install script puts it. On Windows there is no usual place.
-2. A dialog shows the path that was found, or asks for one, and links to the ObjectBox download page. Loading a library runs its code, so nothing is loaded before the user confirms.
-3. The path is stored in the settings. If the file is missing later, the dialog appears again.
+What follows from the license:
 
-The version must be 4.x or 5.x. The automated tests of section 10 pass with 4.0.2 and 5.3.2. Other versions are refused with a message. Libraries with Sync are accepted, but synced entities stay read-only.
+- The file is used unchanged and stays a separate file. macOS gets the universal one for both chips.
+- `THIRD_PARTY_LICENSES.txt` names the license and contains the third-party notices.
+- The library is not in the repository. `tools/get_objectbox.py` downloads it from ObjectBox's release page when the app is built, with a fixed version and checksum. The app itself never downloads it.
 
-If ObjectBox gives written permission, the library can be included later. Only this section would change.
+Users can choose another library of version 4.x or 5.x in the settings, for example an older one for an older app:
+
+1. The dialog shows which library is used, and links to the ObjectBox download page.
+2. Loading a library runs its code, so only the included one is loaded without a choice of the user.
+3. The path is stored in the settings. If the file is missing later, the dialog appears and offers the included library.
+
+The automated tests of section 10 pass with 4.0.2 and 5.3.2. Other major versions are refused with a message. Libraries with Sync are accepted, but synced entities stay read-only.
 
 ## 4. Architecture
 
@@ -260,7 +266,7 @@ In all cases except success, the pending changes stay.
 - *Interface:* change set, undo, validation messages, and prompts for unsaved changes.
 - *No writes without edit mode:* the checksum of the source stays the same after every other request.
 
-Tests that need the library use the path in `OBX_LIBRARY`, and report that they were skipped if it is not set. CI downloads the library from ObjectBox's own release page, with a fixed version and checksum, and always runs them. It never becomes part of our build output.
+Tests that need the library use the path in `OBX_LIBRARY`, and report that they were skipped if it is not set. CI gets the library with `tools/get_objectbox.py` and always runs them.
 
 **By hand before the release**
 
@@ -293,7 +299,7 @@ Restoring a backup replaces the whole file and does not use the library. It is t
 
 | Risk | Mitigation |
 |---|---|
-| Users must get the library themselves | Clear dialog, automatic search. Ask ObjectBox for permission to include it. |
+| ObjectBox objects to the included library | Remove `objectbox/` from the resources in `tauri.conf.json`. The dialog then asks for a file again. |
 | A newer library changes the file so that an older app cannot open it | Test 3 in section 10, and backups |
 | The library crashes and takes the app down | The transaction protects the file. Move the writer to its own process if it happens in practice. |
 | Users edit a file while their app overwrites it | Warning, conflict check, backup |

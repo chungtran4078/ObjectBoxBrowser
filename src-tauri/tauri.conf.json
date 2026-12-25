@@ -3,8 +3,8 @@
   "productName": "ObjectBox Browser",
   "identifier": "io.github.chungtran4078.objectbox-browser",
   "build": {
-    "beforeDevCommand": "pnpm dev",
-    "beforeBuildCommand": "pnpm build",
+    "beforeDevCommand": "python3 tools/get_objectbox.py && pnpm dev",
+    "beforeBuildCommand": "python3 tools/get_objectbox.py && pnpm build",
     "devUrl": "http://localhost:1420",
     "frontendDist": "../dist"
   },
@@ -31,7 +31,10 @@
     "homepage": "https://github.com/chungtran4078/ObjectBoxBrowser",
     "license": "MIT",
     "licenseFile": "../LICENSE",
-    "resources": { "../THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt" },
+    "resources": {
+      "../THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt",
+      "objectbox/": "objectbox/"
+    },
     "shortDescription": "View, query and edit ObjectBox database files",
     "icon": [
       "icons/32x32.png",
